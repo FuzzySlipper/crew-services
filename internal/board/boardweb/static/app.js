@@ -106,3 +106,170 @@
     if (!img.closest("a")) img.tabIndex = 0;
   });
 })();
+
+// Replying in a floating panel. The thread's reply form moves into a panel
+// that can be dragged by its title bar and resized from its corner, so a
+// reply is written while the thread scrolls underneath. "Reply" on a post
+// opens the same panel aimed at that post; "quote" adds the selected text of a
+// post as a Markdown quote. The panel's place and size, and an unsent draft,
+// are kept in this browser only. Without scripts the page keeps its plain
+// forms.
+(function () {
+  var form = document.getElementById("replyform");
+  if (!form) return;
+  var thread = form.getAttribute("data-thread");
+  var body = form.querySelector("textarea[name=body]");
+  var parent = form.querySelector("input[name=parent]");
+  var draftKey = "crew-board-draft:" + thread;
+  var placeKey = "crew-board-reply-panel";
+  function load(key) {
+    try { return JSON.parse(localStorage.getItem(key) || "null"); } catch (e) { return null; }
+  }
+  function save(key, value) {
+    try {
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, JSON.stringify(value));
+    } catch (e) { /* storage refused: the panel still works */ }
+  }
+
+  var panel = document.createElement("div");
+  panel.className = "replypanel";
+  panel.setAttribute("role", "dialog");
+  panel.setAttribute("aria-label", "Reply");
+  panel.hidden = true;
+  var bar = document.createElement("div");
+  bar.className = "replybar";
+  var title = document.createElement("span");
+  title.className = "replytitle";
+  var aim = document.createElement("button");
+  aim.type = "button";
+  aim.className = "pill";
+  aim.textContent = "to thread";
+  aim.title = "Reply to the thread instead of the post";
+  var quote = document.createElement("button");
+  quote.type = "button";
+  quote.className = "pill";
+  quote.textContent = "quote";
+  quote.title = "Quote the text selected in a post";
+  var closer = document.createElement("button");
+  closer.type = "button";
+  closer.className = "pill";
+  closer.textContent = "×";
+  closer.setAttribute("aria-label", "Close; the draft is kept");
+  closer.title = "Close; the draft is kept";
+  bar.appendChild(title);
+  bar.appendChild(aim);
+  bar.appendChild(quote);
+  bar.appendChild(closer);
+  panel.appendChild(bar);
+  panel.appendChild(form);
+  document.body.appendChild(panel);
+  var section = document.querySelector("section.threadreply");
+  if (section) section.hidden = true;
+
+  function aimAt(id, author) {
+    parent.value = id || "";
+    title.textContent = id ? "Reply to " + author : "Reply to the thread";
+    aim.hidden = !id;
+  }
+  function place(geometry) {
+    if (window.matchMedia("(max-width: 700px)").matches) {
+      panel.style.left = panel.style.top = panel.style.width = panel.style.height = "";
+      return;
+    }
+    var g = geometry || load(placeKey) || {};
+    var w = Math.min(g.w || 520, window.innerWidth - 16);
+    var h = Math.min(g.h || 340, window.innerHeight - 16);
+    var x = g.x == null ? window.innerWidth - w - 24 : g.x;
+    var y = g.y == null ? window.innerHeight - h - 24 : g.y;
+    x = Math.max(8, Math.min(x, window.innerWidth - w - 8));
+    y = Math.max(8, Math.min(y, window.innerHeight - 40));
+    panel.style.width = w + "px";
+    panel.style.height = h + "px";
+    panel.style.left = x + "px";
+    panel.style.top = y + "px";
+  }
+  function remember() {
+    if (panel.hidden || window.matchMedia("(max-width: 700px)").matches) return;
+    var r = panel.getBoundingClientRect();
+    save(placeKey, { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) });
+  }
+  function keepDraft() {
+    save(draftKey, body.value.trim() ? { body: body.value, parent: parent.value, title: title.textContent } : null);
+  }
+  function open(id, author) {
+    if (id !== undefined) aimAt(id, author);
+    panel.hidden = false;
+    place();
+    body.focus();
+  }
+
+  var draft = load(draftKey);
+  if (draft && draft.body) {
+    body.value = draft.body;
+    aimAt(draft.parent, (draft.title || "").replace(/^Reply to /, ""));
+    open();
+  } else {
+    aimAt("", "");
+  }
+  body.addEventListener("input", keepDraft);
+  form.addEventListener("submit", function () { save(draftKey, null); });
+
+  document.querySelectorAll(".replyopen").forEach(function (b) {
+    b.hidden = false;
+    b.addEventListener("click", function () { open(panel.hidden && !body.value ? "" : undefined); });
+  });
+  document.querySelectorAll("details.replybox").forEach(function (d) {
+    d.querySelector("summary").addEventListener("click", function (event) {
+      event.preventDefault();
+      open(d.getAttribute("data-parent"), d.getAttribute("data-author"));
+      keepDraft();
+    });
+  });
+  aim.addEventListener("click", function () { aimAt("", ""); keepDraft(); body.focus(); });
+  closer.addEventListener("click", function () { remember(); panel.hidden = true; });
+
+  // Keep the selection when the quote button is pressed, then quote it.
+  quote.addEventListener("mousedown", function (event) { event.preventDefault(); });
+  quote.addEventListener("click", function () {
+    var selection = window.getSelection();
+    var text = selection ? selection.toString().trim() : "";
+    if (!text) { body.focus(); return; }
+    var quoted = text.split(/\r?\n/).map(function (line) { return line ? "> " + line : ">"; }).join("\n") + "\n\n";
+    var at = body.selectionStart || body.value.length;
+    var before = body.value.slice(0, at);
+    if (before && !/\n\n$/.test(before)) before += before.slice(-1) === "\n" ? "\n" : "\n\n";
+    body.value = before + quoted + body.value.slice(at);
+    var caret = before.length + quoted.length;
+    body.focus();
+    body.setSelectionRange(caret, caret);
+    keepDraft();
+  });
+
+  // Dragging by the title bar.
+  var drag = null;
+  bar.addEventListener("pointerdown", function (event) {
+    if (event.target.closest("button") || window.matchMedia("(max-width: 700px)").matches) return;
+    var r = panel.getBoundingClientRect();
+    drag = { dx: event.clientX - r.left, dy: event.clientY - r.top };
+    bar.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  });
+  bar.addEventListener("pointermove", function (event) {
+    if (!drag) return;
+    var r = panel.getBoundingClientRect();
+    var x = Math.max(8 - r.width + 80, Math.min(event.clientX - drag.dx, window.innerWidth - 80));
+    var y = Math.max(0, Math.min(event.clientY - drag.dy, window.innerHeight - 40));
+    panel.style.left = x + "px";
+    panel.style.top = y + "px";
+  });
+  function drop() { if (drag) { drag = null; remember(); } }
+  bar.addEventListener("pointerup", drop);
+  bar.addEventListener("pointercancel", drop);
+  // The size comes from the panel's CSS resize corner.
+  var settle;
+  if (window.ResizeObserver) {
+    new ResizeObserver(function () { clearTimeout(settle); settle = setTimeout(remember, 300); }).observe(panel);
+  }
+  window.addEventListener("resize", function () { if (!panel.hidden) place(); });
+})();

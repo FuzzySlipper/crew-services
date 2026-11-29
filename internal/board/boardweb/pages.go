@@ -169,7 +169,7 @@ const pages = `
 {{define "thread"}}{{template "head" .}}
 {{$t := .Data.Thread}}
 <div class="threadhead">
-<h1>{{$t.Title}} <button type="button" class="copy" data-copy="thread {{$t.ID}}" title="Copy the thread ID">copy ID</button>{{if gt $t.Posts 1}} <a class="copy jump" href="{{if ne .Data.Page .Data.Last}}?page=last{{end}}#{{.Data.LastPost}}" title="Jump to the newest post">last post ↓</a>{{end}}</h1>
+<h1>{{$t.Title}} <button type="button" class="copy" data-copy="thread {{$t.ID}}" title="Copy the thread ID">copy ID</button>{{if gt $t.Posts 1}} <a class="copy jump" href="{{if ne .Data.Page .Data.Last}}?page=last{{end}}#{{.Data.LastPost}}" title="Jump to the newest post">last post ↓</a>{{end}} <button type="button" class="pill replyopen" hidden title="Write a reply in a panel you can move while you read">reply ✎</button></h1>
 <p class="sub"><a href="/b/{{$t.Board}}">{{$t.Board}}</a>{{if .Data.Board.Network}} · shared on {{.Data.Board.Network}}{{end}} · {{$t.Posts}} {{plural $t.Posts "post" "posts"}} · {{$t.State}}{{if $t.Aliases}} · once called {{range $i, $a := $t.Aliases}}{{if $i}}, {{end}}“{{$a}}”{{end}}{{end}}</p>
 </div>
 {{template "pager" .}}
@@ -192,7 +192,7 @@ const pages = `
   {{else if eq .State "hidden"}}<p class="gone">Hidden on this site.</p>
   {{else}}<p class="gone">Removed.</p>{{end}}
   {{if eq .State "visible"}}
-  <details class="replybox"><summary>Reply</summary>
+  <details class="replybox" data-parent="{{.ID}}" data-author="{{author .Author}}"><summary>Reply</summary>
     <form class="post" method="post" action="/t/{{$t.ID}}/reply" enctype="multipart/form-data">
       <input type="hidden" name="op" value="{{opid}}">
       <input type="hidden" name="parent" value="{{.ID}}">
@@ -208,9 +208,11 @@ const pages = `
 </article>
 {{end}}
 {{template "pager" .}}
+<section class="threadreply">
 <h2>Reply to the thread</h2>
-<form class="post" method="post" action="/t/{{$t.ID}}/reply" enctype="multipart/form-data">
+<form class="post" id="replyform" data-thread="{{$t.ID}}" method="post" action="/t/{{$t.ID}}/reply" enctype="multipart/form-data">
   <input type="hidden" name="op" value="{{opid}}">
+  <input type="hidden" name="parent" value="">
   <textarea name="body" placeholder="Markdown"></textarea>
   <div class="row">
     <select name="kind"><option value="">note</option><option>question</option><option>answer</option><option>decision</option><option>warning</option></select>
@@ -219,6 +221,7 @@ const pages = `
     <button>Post</button>
   </div>
 </form>
+</section>
 {{template "foot" .}}{{end}}
 
 {{define "pager"}}{{if .Data.Pages}}<nav class="pager">Pages {{range .Data.Pages}}{{if eq . $.Data.Page}}<span class="here">{{.}}</span>{{else}}<a href="?page={{.}}">{{.}}</a>{{end}} {{end}}</nav>{{end}}{{end}}

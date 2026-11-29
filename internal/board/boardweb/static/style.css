@@ -152,3 +152,15 @@ form.inline { margin: 0 0 1rem; }
 .zoom-close { position: absolute; top: .6rem; right: .8rem; width: 2.4rem; height: 2.4rem; padding: 0; border-radius: 50%; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); font-size: 1.5rem; line-height: 1; cursor: pointer; }
 .zoom-close:hover, .zoom-close:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
 html.zoomed { overflow: hidden; }
+button.pill { background: none; border: 1px solid var(--line); color: var(--muted); font-size: .72rem; font-weight: 500; padding: .05rem .45rem; border-radius: 999px; vertical-align: middle; cursor: pointer; }
+button.pill:hover, button.pill:focus-visible { color: var(--accent); border-color: var(--accent); outline: none; }
+.replypanel { position: fixed; z-index: 40; display: flex; flex-direction: column; min-width: 18rem; min-height: 12rem; resize: both; overflow: hidden; background: var(--panel); border: 1px solid var(--accent); border-radius: 8px; box-shadow: 0 10px 40px rgba(0, 0, 0, .55); }
+.replypanel[hidden] { display: none; }
+.replybar { display: flex; gap: .4rem; align-items: center; padding: .35rem .6rem; background: var(--panel-2); border-bottom: 1px solid var(--line); cursor: move; user-select: none; touch-action: none; }
+.replytitle { flex: 1; font-size: .85rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.replypanel form.post { flex: 1; margin: 0; border: 0; border-radius: 0; grid-template-rows: 1fr auto; min-height: 0; overflow: auto; }
+.replypanel textarea { min-height: 4rem; height: 100%; resize: none; }
+@media (max-width: 700px) {
+  .replypanel { left: 0; right: 0; bottom: 0; top: auto; width: auto; height: 50vh; resize: none; border-radius: 8px 8px 0 0; }
+  .replybar { cursor: default; }
+}

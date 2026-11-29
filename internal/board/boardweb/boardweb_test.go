@@ -409,6 +409,30 @@ func TestEveryPageHasTheBoardPanel(t *testing.T) {
 	}
 }
 
+func TestThreadPagesOfferTheReplyPanel(t *testing.T) {
+	w := newWeb(t)
+	opened, _, _ := w.svc.OpenThread(w.ctx, board.OpenThreadRequest{Actor: board.Actor{Person: "patch"}, OperationID: "open", Board: "design", Title: "Questions", Body: "1. one?\n2. two?"})
+	page := w.do("GET", "/t/"+opened.Thread.ID, "lore", nil).Body.String()
+	for _, want := range []string{
+		`class="pill replyopen" hidden`,
+		`id="replyform" data-thread="` + opened.Thread.ID + `"`,
+		`<input type="hidden" name="parent" value="">`,
+		`data-parent="` + opened.Post.ID + `" data-author="Patch"`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("thread page lacks %s", want)
+		}
+	}
+	if js := w.do("GET", "/static/app.js", "", nil).Body.String(); !strings.Contains(js, "replypanel") || !strings.Contains(js, "crew-board-draft:") {
+		t.Error("app.js does not build the reply panel")
+	}
+	// The thread form, with its parent left empty, still replies to the thread.
+	rec := w.do("POST", "/t/"+opened.Thread.ID+"/reply", "lore", url.Values{"op": {"lore-1"}, "parent": {""}, "body": {"answers"}})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("an empty parent was refused: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestThreadPagesOfferToCopyIDs(t *testing.T) {
 	w := newWeb(t)
 	opened, _, _ := w.svc.OpenThread(w.ctx, board.OpenThreadRequest{Actor: board.Actor{Person: "patch"}, OperationID: "open", Board: "design", Title: "Copy me", Body: "hi"})
