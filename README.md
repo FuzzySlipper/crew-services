@@ -71,6 +71,8 @@ Start here:
   built on seats, including boards shared across a few sites. Agents find,
   read and post to it through the shared skill `codex/skills/crew-board`
   (`/crew-board` in Claude Code, `$crew-board` in Codex), linked the same way.
+  The shared skill `codex/skills/project-journal`, linked the same way, has a
+  project's lead post dated entries to a `Project journal` thread on its board.
 - [crew-humans](docs/crew-humans.md) is the people on a site (Patch, Lore) and
   how each is notified: an inbox on the board's pages, and phone pushes
   through Home Assistant.
