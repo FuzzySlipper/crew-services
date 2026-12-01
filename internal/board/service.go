@@ -27,6 +27,9 @@ type Store interface {
 	ListThreads(ctx context.Context, board string, after ThreadCursor, limit int, filter ThreadFilter) ([]Thread, error)
 	KindPosts(ctx context.Context, board, kind, beforeID string, limit int) ([]Post, error)
 	OpenQuestions(ctx context.Context, board string, limit int) ([]Post, error)
+	// RecentPosts lists visible posts on every board, newest first, before
+	// the post beforeID ("" for the newest).
+	RecentPosts(ctx context.Context, beforeID string, limit int) ([]Post, error)
 	Acks(ctx context.Context, postID string) ([]Participant, error)
 	GetPost(ctx context.Context, id string) (Post, error)
 	// ListPosts lists a thread's posts in order, after the post afterID ("" for
@@ -851,6 +854,46 @@ func (s *Service) Search(ctx context.Context, board, query string, limit int) ([
 		return nil, refuse(CodeInvalid, "a search needs text")
 	}
 	return s.store.Search(ctx, board, query, pageSize(limit))
+}
+
+// RecentPost is one post of the all-boards feed with the thread it is in.
+type RecentPost struct {
+	Post   Post
+	Thread Thread
+}
+
+// RecentPage is a page of the all-boards feed; Next is the post to list
+// before for the next page, empty on the last.
+type RecentPage struct {
+	Posts []RecentPost
+	Next  string
+}
+
+// RecentPosts lists the visible posts of every board, newest first, before
+// the post before ("" for the newest).
+func (s *Service) RecentPosts(ctx context.Context, before string, limit int) (RecentPage, error) {
+	limit = pageSize(limit)
+	posts, err := s.store.RecentPosts(ctx, before, limit+1)
+	if err != nil {
+		return RecentPage{}, err
+	}
+	page := RecentPage{Posts: []RecentPost{}}
+	if len(posts) > limit {
+		posts = posts[:limit]
+		page.Next = posts[limit-1].ID
+	}
+	threads := map[string]Thread{}
+	for _, p := range posts {
+		t, ok := threads[p.ThreadID]
+		if !ok {
+			if t, err = s.store.GetThread(ctx, p.ThreadID); err != nil {
+				continue
+			}
+			threads[p.ThreadID] = t
+		}
+		page.Posts = append(page.Posts, RecentPost{Post: p, Thread: t})
+	}
+	return page, nil
 }
 
 func encodeCursor(c ThreadCursor) string {

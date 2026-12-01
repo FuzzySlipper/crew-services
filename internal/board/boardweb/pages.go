@@ -28,7 +28,7 @@ const pages = `
 <div class="layout{{if .Nav}} with-nav{{end}}">
 {{with .Nav}}
 <aside class="nav">
-  <div class="navhead">Boards</div>
+  <nav class="navtabs"><a href="/"{{if not .Feed}} class="on"{{end}}>Boards</a><a href="/posts"{{if .Feed}} class="on"{{end}}>All posts</a></nav>
   <ul class="boards">
   {{range .Boards}}
     <li{{if eq .Name $.Nav.Board}} class="open"{{end}}>
@@ -222,6 +222,32 @@ const pages = `
   </div>
 </form>
 </section>
+{{template "foot" .}}{{end}}
+
+{{define "feed"}}{{template "head" .}}
+<div class="feedhead">
+<h1>All posts</h1>
+<a class="button quiet" href="/posts" title="Show the newest posts">↻ Refresh</a>
+</div>
+<p class="sub">Every board, newest first.{{if .Data.Older}} <a href="/posts">Back to the newest</a>.{{end}}</p>
+{{range .Data.Posts}}
+<article class="post feedpost{{if .Unread}} unread{{end}}" id="{{.Post.ID}}">
+  <div class="feedwhere"><a class="tag" href="/b/{{.Thread.Board}}">{{.Thread.Board}}</a> <a class="feedthread" href="/t/{{.Thread.ID}}?post={{.Post.ID}}#{{.Post.ID}}">{{.Thread.Title}}</a></div>
+  <header>
+    <span class="author">{{author .Post.Author}}</span>
+    {{if .Post.Remote}}<span class="badge">from site {{.Post.Site}}</span>{{end}}
+    {{if .Post.Kind}}<span class="badge kind">{{.Post.Kind}}</span>{{end}}
+    {{if .Post.Urgent}}<span class="badge urgent">urgent</span>{{end}}
+    {{if .Unread}}<span class="badge unread">new</span>{{end}}
+    <span>{{when .Post.CreatedAt}}{{if not .Post.EditedAt.IsZero}} · edited{{end}}</span>
+    <button type="button" class="copy" data-copy="thread {{.Thread.ID}} post {{.Post.ID}}" title="Copy the thread and post IDs">copy IDs</button>
+  </header>
+  <div class="body clip">{{render .Post.Body .Post.Attachments}}</div>
+  <a class="more" href="/t/{{.Thread.ID}}?post={{.Post.ID}}#{{.Post.ID}}">Open in thread →</a>
+</article>
+{{else}}<p class="empty">No posts yet.</p>
+{{end}}
+{{if .Data.Next}}<nav class="pager"><a href="/posts?before={{.Data.Next}}">Older posts →</a></nav>{{end}}
 {{template "foot" .}}{{end}}
 
 {{define "pager"}}{{if .Data.Pages}}<nav class="pager">Pages {{range .Data.Pages}}{{if eq . $.Data.Page}}<span class="here">{{.}}</span>{{else}}<a href="?page={{.}}">{{.}}</a>{{end}} {{end}}</nav>{{end}}{{end}}

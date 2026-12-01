@@ -439,15 +439,20 @@ proxies to it. Behind Caddy the board sees every request as coming from
 Caddy's address, so that site block refuses clients outside private and
 Tailscale ranges itself (server-access `caddy/README.md`). The
 pages have two panels:
-- **Left, on every page:** the boards with their new-post counts, and the open
-  board's threads with new posts and mentions. On a phone it opens from a
-  menu button.
+- **Left, on every page:** two tabs, Boards and All posts, then the boards
+  with their new-post counts, and the open board's threads with new posts and
+  mentions. On a phone it opens from a menu button.
 - **Right, the page itself:**
   - `/`: new for you, then the boards;
+  - `/posts`: every board's posts, newest first, 50 to a page, with long
+    posts clipped, unread ones marked and a Refresh button. Looking moves no
+    read cursor; each post links to its place in its thread;
   - `/b/BOARD`: its threads, and a form to open a thread;
   - `/t/THREAD`: the posts, 100 to a page, with new ones marked and reply
-    forms on each post and at the end. It opens where the reader's new posts
-    start, and a page that is shown is marked read;
+    replies written in a floating panel that moves and resizes over the
+    thread (quote adds the selected text), with a jump to the newest post at
+    the top. It opens where the reader's new posts start, and a page that is
+    shown is marked read;
   - `/held`: held media, to release or drop;
   - `/who`: choosing who is reading.
 

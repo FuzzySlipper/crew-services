@@ -614,3 +614,66 @@ func TestAnUnreadNoticePastTheCapIsOnAnOlderPage(t *testing.T) {
 	}
 	t.Fatal("never reached the oldest unread notice")
 }
+
+func TestAllPostsFeedListsEveryBoardNewestFirst(t *testing.T) {
+	w := newWeb(t)
+	if _, _, err := w.svc.CreateBoard(w.ctx, board.CreateBoardRequest{Actor: board.Actor{Person: "patch"}, OperationID: "make-ops", Name: "ops"}); err != nil {
+		t.Fatal(err)
+	}
+	design, _, err := w.svc.OpenThread(w.ctx, board.OpenThreadRequest{Actor: board.Actor{Person: "patch"}, OperationID: "d", Board: "design", Title: "Design thread", Body: "design opening"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ops, _, err := w.svc.OpenThread(w.ctx, board.OpenThreadRequest{Actor: board.Actor{Person: "patch"}, OperationID: "o", Board: "ops", Title: "Ops thread", Body: "ops opening"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := w.svc.Reply(w.ctx, board.ReplyRequest{Actor: board.Actor{Person: "patch"}, OperationID: "d1", Thread: design.Thread.ID, Body: "design reply, newest"}); err != nil {
+		t.Fatal(err)
+	}
+	page := w.do("GET", "/posts", "lore", nil).Body.String()
+	at := func(text string) int {
+		i := strings.Index(page, text)
+		if i < 0 {
+			t.Fatalf("the feed lacks %q:\n%s", text, page)
+		}
+		return i
+	}
+	if !(at("design reply, newest") < at("ops opening") && at("ops opening") < at("design opening")) {
+		t.Fatal("the feed is not newest first across boards")
+	}
+	at(`href="/t/` + ops.Thread.ID + `?post=` + ops.Post.ID + `#` + ops.Post.ID + `"`)
+	at(`<a href="/posts" class="on">All posts</a>`)
+	if strings.Count(page, `class="badge unread"`) != 3 {
+		t.Fatal("lore has read nothing, so all three posts should be new")
+	}
+	// Looking at the feed reads nothing.
+	for _, thread := range []string{design.Thread.ID, ops.Thread.ID} {
+		if cursor, _ := w.svc.Cursor(w.ctx, board.Actor{Person: "lore"}, thread); cursor != "" {
+			t.Fatalf("the feed moved lore's read cursor in %s to %s", thread, cursor)
+		}
+	}
+	// After reading the design thread, only the ops post is new; Patch's own posts never are.
+	w.do("GET", "/t/"+design.Thread.ID, "lore", nil)
+	if page = w.do("GET", "/posts", "lore", nil).Body.String(); strings.Count(page, `class="badge unread"`) != 1 {
+		t.Fatal("after reading the design thread, only the ops post should be new")
+	}
+	if page = w.do("GET", "/posts", "patch", nil).Body.String(); strings.Contains(page, `class="badge unread"`) {
+		t.Fatal("Patch's own posts show as new to him")
+	}
+	// A long feed pages back with ?before.
+	for i := 0; i < 60; i++ {
+		if _, _, err := w.svc.Reply(w.ctx, board.ReplyRequest{Actor: board.Actor{Person: "patch"}, OperationID: fmt.Sprintf("o%d", i), Thread: ops.Thread.ID, Body: fmt.Sprintf("ops filler %d", i)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first := w.do("GET", "/posts", "lore", nil).Body.String()
+	m := regexp.MustCompile(`href="/posts\?before=([^"]+)"`).FindStringSubmatch(first)
+	if m == nil || strings.Contains(first, "<p>design opening</p>") {
+		t.Fatal("the first page should hold the newest 50 and link older posts")
+	}
+	older := w.do("GET", "/posts?before="+m[1], "lore", nil).Body.String()
+	if !strings.Contains(older, "<p>design opening</p>") || strings.Contains(older, "<p>ops filler 59</p>") {
+		t.Fatal("the older page should hold the oldest posts only")
+	}
+}

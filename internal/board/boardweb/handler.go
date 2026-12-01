@@ -77,6 +77,7 @@ func NewHandler(svc *board.Service, opts ...Option) http.Handler {
 	h.mux.HandleFunc("GET /b/{board}", h.board)
 	h.mux.HandleFunc("POST /b/{board}/new", h.open)
 	h.mux.HandleFunc("GET /t/{thread}", h.thread)
+	h.mux.HandleFunc("GET /posts", h.feed)
 	h.mux.HandleFunc("POST /t/{thread}/reply", h.reply)
 	h.mux.HandleFunc("GET /blob/{ref}", h.blob)
 	h.mux.HandleFunc("GET /held", h.held)
@@ -259,6 +260,8 @@ type navData struct {
 	Threads []navThread
 	More    bool
 	Current string
+	// Feed says the all-posts tab is the one open.
+	Feed bool
 }
 
 type navBoard struct {
@@ -388,6 +391,60 @@ func (h *Handler) boards(w http.ResponseWriter, r *http.Request) {
 	}
 	list, _ := h.svc.Unread(r.Context(), board.Actor{Person: person}, 50)
 	h.render(w, "boards", page{Title: "Boards", Person: person, Nav: nav, Data: map[string]any{"Boards": boards, "Unread": perBoard, "New": list}}, http.StatusOK)
+}
+
+// feedPage is how many posts the all-boards feed shows at a time.
+const feedPage = 50
+
+type feedPost struct {
+	board.RecentPost
+	Unread bool
+}
+
+// feed lists the posts of every board, newest first. Looking does not move
+// anyone's read cursor; it only marks which posts the reader has not read.
+func (h *Handler) feed(w http.ResponseWriter, r *http.Request) {
+	person, ok := h.needPerson(w, r)
+	if !ok {
+		return
+	}
+	before := r.URL.Query().Get("before")
+	recent, err := h.svc.RecentPosts(r.Context(), before, feedPage)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	actor := board.Actor{Person: person}
+	// A post is unread when it comes after the reader's cursor in its thread
+	// (every post when there is none), as on the thread page.
+	cursors := map[string]string{}
+	for _, p := range recent.Posts {
+		if _, ok := cursors[p.Thread.ID]; ok {
+			continue
+		}
+		key := ""
+		if id, _ := h.svc.Cursor(r.Context(), actor, p.Thread.ID); id != "" {
+			if c, err := h.svc.GetPost(r.Context(), id); err == nil {
+				key = postKey(c)
+			}
+		}
+		cursors[p.Thread.ID] = key
+	}
+	posts := make([]feedPost, 0, len(recent.Posts))
+	for _, p := range recent.Posts {
+		mine := p.Post.Author.Kind == board.AuthorPerson && p.Post.Author.Address == person && !p.Post.Remote
+		posts = append(posts, feedPost{RecentPost: p, Unread: !mine && postKey(p.Post) > cursors[p.Thread.ID]})
+	}
+	nav := h.nav(r.Context(), person, "", "")
+	if nav != nil {
+		nav.Feed = true
+	}
+	h.render(w, "feed", page{Title: "All posts", Person: person, Nav: nav, Data: map[string]any{"Posts": posts, "Next": recent.Next, "Older": before != ""}}, http.StatusOK)
+}
+
+// postKey orders posts across sites as the store does: time written, then ID.
+func postKey(p board.Post) string {
+	return p.CreatedAt.UTC().Format(time.RFC3339Nano) + "|" + p.ID
 }
 
 func (h *Handler) unread(ctx context.Context, person string) map[string]board.Unread {

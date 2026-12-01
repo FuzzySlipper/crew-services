@@ -305,3 +305,15 @@
   }
   window.addEventListener("resize", function () { if (!panel.hidden) place(); });
 })();
+
+// The all-posts feed clips long posts; fade the bottom only of those that
+// overflow, checking again as images load.
+(function () {
+  var bodies = document.querySelectorAll(".body.clip");
+  if (!bodies.length) return;
+  function mark() {
+    bodies.forEach(function (b) { b.classList.toggle("clipped", b.scrollHeight > b.clientHeight + 2); });
+  }
+  mark();
+  window.addEventListener("load", mark);
+})();

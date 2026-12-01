@@ -761,6 +761,15 @@ func (s *Store) KindPosts(ctx context.Context, name, kind, beforeID string, limi
 	return collectPosts(rows)
 }
 
+func (s *Store) RecentPosts(ctx context.Context, beforeID string, limit int) ([]board.Post, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+postColumns+postFrom+` JOIN threads t ON t.id = p.thread_id
+		WHERE t.purged = 0 AND p.state = 'visible' AND (? = '' OR `+postKey+` < (SELECT `+keyOf+` FROM posts WHERE id = ?)) ORDER BY p.created_at DESC, p.id DESC LIMIT ?`, beforeID, beforeID, limit)
+	if err != nil {
+		return nil, err
+	}
+	return collectPosts(rows)
+}
+
 // OpenQuestions lists a board's visible questions that no visible answer
 // replies to, newest first.
 func (s *Store) OpenQuestions(ctx context.Context, name string, limit int) ([]board.Post, error) {
