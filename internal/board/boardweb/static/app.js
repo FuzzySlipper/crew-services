@@ -229,11 +229,43 @@
   aim.addEventListener("click", function () { aimAt("", ""); keepDraft(); body.focus(); });
   closer.addEventListener("click", function () { remember(); panel.hidden = true; });
 
+  // The selected text, with list items keeping their number (or a dash), which
+  // the browser leaves out of a selection's text.
+  function marker(li) {
+    var list = li.parentElement;
+    if (!list || list.tagName !== "OL") return "- ";
+    var n = list.hasAttribute("start") ? parseInt(list.getAttribute("start"), 10) || 1 : 1;
+    for (var el = list.firstElementChild; el && el !== li; el = el.nextElementSibling) {
+      if (el.tagName === "LI") n++;
+    }
+    return n + ". ";
+  }
+  function quotedText(selection) {
+    if (!selection.rangeCount) return "";
+    var range = selection.getRangeAt(0);
+    var root = range.commonAncestorContainer;
+    if (root.nodeType !== 1) root = root.parentElement;
+    var items = [];
+    var inside = root.closest("li");
+    if (inside) items = [inside];
+    else root.querySelectorAll("li").forEach(function (li) {
+      if (range.intersectsNode(li) && !li.querySelector("li")) items.push(li);
+    });
+    if (!items.length) return selection.toString().trim();
+    return items.map(function (li) {
+      var part = document.createRange();
+      part.selectNodeContents(li);
+      if (li.contains(range.startContainer)) part.setStart(range.startContainer, range.startOffset);
+      if (li.contains(range.endContainer)) part.setEnd(range.endContainer, range.endOffset);
+      return marker(li) + part.toString().trim().replace(/\n\s*\n/g, "\n");
+    }).join("\n");
+  }
+
   // Keep the selection when the quote button is pressed, then quote it.
   quote.addEventListener("mousedown", function (event) { event.preventDefault(); });
   quote.addEventListener("click", function () {
     var selection = window.getSelection();
-    var text = selection ? selection.toString().trim() : "";
+    var text = selection ? quotedText(selection) : "";
     if (!text) { body.focus(); return; }
     var quoted = text.split(/\r?\n/).map(function (line) { return line ? "> " + line : ">"; }).join("\n") + "\n\n";
     var at = body.selectionStart || body.value.length;
