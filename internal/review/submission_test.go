@@ -101,7 +101,7 @@ func (d *submissionDen) GetTaskContext(_ context.Context, key TaskKey) (TaskCont
 	return TaskContext{ProjectID: key.ProjectID, TaskID: key.TaskID, Status: "review", CurrentReviewRoundID: d.roundID}, nil
 }
 
-func (d *submissionDen) GetReviewContext(_ context.Context, key Key) (Context, error) {
+func (d *submissionDen) GetReviewContext(_ context.Context, key Key, _ string) (Context, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.contextCalls++

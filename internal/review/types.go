@@ -514,7 +514,10 @@ type Context struct {
 func (c Context) ReviewableFor(k Key) bool { return c.Key == k && c.NextState == "source_review_ready" }
 
 type DenReviewClient interface {
-	GetReviewContext(context.Context, Key) (Context, error)
+	// GetReviewContext reads a round's context. repository ("owner/name") is
+	// the repository the submission named; the workspace is that repository's
+	// local checkout. Empty falls back to the Den project's own checkout.
+	GetReviewContext(ctx context.Context, key Key, repository string) (Context, error)
 	FinalizeReview(context.Context, Finalization) (Receipt, error)
 }
 

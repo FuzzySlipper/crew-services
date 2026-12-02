@@ -70,7 +70,7 @@ func TestGetReviewContextMapsTypedStructuredContent(t *testing.T) {
 		t.Fatal(err)
 	}
 	key := review.Key{ProjectID: "dsh-crew", TaskID: 7416, ReviewRoundID: 12, CorrelationID: "corr"}
-	got, err := client.GetReviewContext(context.Background(), key)
+	got, err := client.GetReviewContext(context.Background(), key, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestGetReviewContextTypedNoCurrentRoundIsStale(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = client.GetReviewContext(context.Background(), review.Key{ProjectID: "dsh-crew", TaskID: 7416, ReviewRoundID: 12, CorrelationID: "corr"})
+	_, err = client.GetReviewContext(context.Background(), review.Key{ProjectID: "dsh-crew", TaskID: 7416, ReviewRoundID: 12, CorrelationID: "corr"}, "")
 	if !errors.Is(err, review.ErrStaleRound) {
 		t.Fatalf("error = %v, want stale round", err)
 	}
@@ -150,7 +150,7 @@ func TestGetReviewContextRequiresAbsoluteRootPathNotRepositoryHandle(t *testing.
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = client.GetReviewContext(context.Background(), review.Key{ProjectID: "dsh-crew", TaskID: 7416, ReviewRoundID: 12, CorrelationID: "corr"})
+			_, err = client.GetReviewContext(context.Background(), review.Key{ProjectID: "dsh-crew", TaskID: 7416, ReviewRoundID: 12, CorrelationID: "corr"}, "")
 			if !errors.Is(err, review.ErrWorkspaceRequired) || !strings.Contains(err.Error(), "set Den project root_path") {
 				t.Fatalf("error = %v", err)
 			}
@@ -539,7 +539,7 @@ func TestReviewContextDiscoversProjectCheckoutAndPreservesMetadata(t *testing.T)
 	if err := client.ValidateWorkspace(context.Background(), review.TaskKey{ProjectID: "project", TaskID: 1}); err != nil {
 		t.Fatal(err)
 	}
-	got, err := client.GetReviewContext(context.Background(), review.Key{ProjectID: "project", TaskID: 1, ReviewRoundID: 2, CorrelationID: "corr"})
+	got, err := client.GetReviewContext(context.Background(), review.Key{ProjectID: "project", TaskID: 1, ReviewRoundID: 2, CorrelationID: "corr"}, "")
 	if err != nil || got.Workspace != workspace {
 		t.Fatalf("context=%+v err=%v", got, err)
 	}
@@ -600,5 +600,47 @@ func TestDoneNotifyTargetsReadsTheProjectSetting(t *testing.T) {
 	}
 	if got, err := client.DoneNotifyTargets(context.Background(), "without"); err != nil || got != nil {
 		t.Fatalf("without = %+v, %v", got, err)
+	}
+}
+
+// A project whose work spans repositories, with a stale root_path and no
+// repository URL: the submission's repository picks the checkout.
+func TestReviewContextUsesTheSubmittedRepositorysCheckout(t *testing.T) {
+	root := t.TempDir()
+	tales := testCheckout(t, filepath.Join(root, "tales"), "git@github.com:owner/tales.git")
+	covers := testCheckout(t, filepath.Join(root, "covers"), "git@github.com:owner/covers.git")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var request struct {
+			Params struct {
+				Name string `json:"name"`
+			} `json:"params"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			t.Fatal(err)
+		}
+		switch request.Params.Name {
+		case "get_review_context":
+			writeToolResult(w, map[string]any{"project_id": "project", "task_id": 1, "task": map[string]any{"id": 1, "project_id": "project", "root_path": "/tmp/long-gone-review-checkout"}, "current_round": map[string]any{"id": 2, "project_id": "project", "task_id": 1}, "next_state": "source_review_ready"})
+		case "get_task_context":
+			writeToolResult(w, map[string]any{"project_id": "project", "task_id": 1, "task": map[string]any{"id": 1, "project_id": "project", "status": "review", "description": "Review this code."}})
+		default:
+			t.Fatalf("unexpected tool %s", request.Params.Name)
+		}
+	}))
+	defer server.Close()
+	client, err := New(server.URL, "", server.Client(), WithWorkspaceRoots([]string{root}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := review.Key{ProjectID: "project", TaskID: 1, ReviewRoundID: 2, CorrelationID: "corr"}
+	for repository, want := range map[string]string{"owner/tales": tales, "owner/covers": covers} {
+		got, err := client.GetReviewContext(context.Background(), key, repository)
+		if err != nil || got.Workspace != want {
+			t.Fatalf("%s: context=%+v err=%v", repository, got, err)
+		}
+	}
+	// Without a repository it still needs the project's own settings.
+	if _, err := client.GetReviewContext(context.Background(), key, ""); !errors.Is(err, review.ErrWorkspaceRequired) {
+		t.Fatalf("no repository and a stale root_path: err=%v", err)
 	}
 }

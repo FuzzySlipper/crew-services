@@ -548,7 +548,7 @@ func (s *Service) advanceSubmission(ctx context.Context, store SubmissionStore, 
 		ReviewRoundID: record.ReviewRoundID,
 		CorrelationID: "crew-review-submission:" + record.ID,
 	}
-	current, err := s.den.GetReviewContext(ctx, key)
+	current, err := s.den.GetReviewContext(ctx, key, record.Request.Repository)
 	if err != nil {
 		if errors.Is(err, ErrStaleRound) {
 			return s.submissionStale(ctx, store, record, err.Error())

@@ -345,7 +345,7 @@ type taskContextReviewRound struct {
 // identity. Project/task/round identities are checked against the admitted
 // key; the correlation ID is local admission identity and is retained by the
 // caller rather than fabricated into Den's task context.
-func (c *Client) GetReviewContext(ctx context.Context, key review.Key) (review.Context, error) {
+func (c *Client) GetReviewContext(ctx context.Context, key review.Key, repository string) (review.Context, error) {
 	data, err := c.call(ctx, "get_review_context", map[string]any{"task_id": key.TaskID})
 	if err != nil {
 		return review.Context{}, err
@@ -369,7 +369,13 @@ func (c *Client) GetReviewContext(ctx context.Context, key review.Key) (review.C
 	if response.CurrentRound.ID != key.ReviewRoundID || response.CurrentRound.ProjectID != "" && response.CurrentRound.ProjectID != key.ProjectID || response.CurrentRound.TaskID != 0 && response.CurrentRound.TaskID != key.TaskID {
 		return review.Context{}, fmt.Errorf("%w: Den context round %d does not match admitted round %d", review.ErrStaleRound, response.CurrentRound.ID, key.ReviewRoundID)
 	}
-	workspace, err := c.resolveWorkspace(ctx, key.ProjectID, response.Task.RootPath, response.Task.RepositoryURL)
+	// A project's work can span repositories, so the submission's repository
+	// picks the checkout; the project's own URL is the fallback.
+	repositoryURL := response.Task.RepositoryURL
+	if repository = strings.TrimSpace(repository); repository != "" {
+		repositoryURL = "https://github.com/" + repository
+	}
+	workspace, err := c.resolveWorkspace(ctx, key.ProjectID, response.Task.RootPath, repositoryURL)
 	if err != nil {
 		return review.Context{}, err
 	}

@@ -53,7 +53,7 @@ func (*manualDen) GetGitHubCheckGate(context.Context, GateRequest) (GateEvidence
 	return GateEvidence{}, errors.New("get_github_check_gate must not be called for this test")
 }
 
-func (d *manualDen) GetReviewContext(_ context.Context, key Key) (Context, error) {
+func (d *manualDen) GetReviewContext(_ context.Context, key Key, _ string) (Context, error) {
 	d.contextCalls++
 	next := d.contextNext
 	if next == "" {

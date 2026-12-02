@@ -28,7 +28,7 @@ type fakeDen struct {
 	release  chan struct{}
 }
 
-func (d *fakeDen) GetReviewContext(_ context.Context, k Key) (Context, error) {
+func (d *fakeDen) GetReviewContext(_ context.Context, k Key, _ string) (Context, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	c, ok := d.contexts[k.ReviewRoundID]

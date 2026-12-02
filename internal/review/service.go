@@ -319,7 +319,11 @@ func (s *Service) logFinished(id string, claimed time.Time, runErr error) {
 	}
 }
 func (s *Service) execute(ctx context.Context, j Job) error {
-	c, e := s.den.GetReviewContext(ctx, j.Admission.Key)
+	repository := ""
+	if j.Admission.Source != nil {
+		repository = j.Admission.Source.Repository
+	}
+	c, e := s.den.GetReviewContext(ctx, j.Admission.Key, repository)
 	if e != nil {
 		if errors.Is(e, ErrStaleRound) {
 			return s.terminal(ctx, j, Stale, e.Error())

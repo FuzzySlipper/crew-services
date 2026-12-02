@@ -141,7 +141,7 @@ func (s *Service) SubmitManualReview(ctx context.Context, request ManualReviewSu
 		ReviewRoundID: round.ID,
 		CorrelationID: manualCorrelationID(key, round.ID),
 	}
-	current, err := s.den.GetReviewContext(ctx, admittedKey)
+	current, err := s.den.GetReviewContext(ctx, admittedKey, "")
 	if err != nil {
 		return ManualReviewReceipt{}, false, err
 	}
