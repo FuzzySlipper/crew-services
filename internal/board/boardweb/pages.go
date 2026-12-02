@@ -32,8 +32,8 @@ const pages = `
   {{if .Feed}}
   <ul class="threads flat">
   {{range .Threads}}
-    <li>
-      <a href="/t/{{.ID}}">
+    <li{{if eq .ID $.Nav.Current}} class="current"{{end}}>
+      <a href="/t/{{.ID}}?at=last">
         <span class="title">{{if .Unread}}<span class="dot"></span>{{end}}{{.Title}}</span>
         <span class="meta"><span class="tag">{{.Board}}</span> {{.Posts}} {{plural .Posts "post" "posts"}} · {{ago .LastActivityAt}}{{if ne .State "open"}} · {{.State}}{{end}}</span>
         {{if .Mentions}}<span class="count mention" title="mentions you">@</span>{{end}}{{if .Unread}}<span class="count">{{.Unread}}</span>{{end}}

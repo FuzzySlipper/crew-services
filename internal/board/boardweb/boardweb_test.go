@@ -685,3 +685,45 @@ func TestAllPostsFeedListsEveryBoardNewestFirst(t *testing.T) {
 		t.Fatal("the older page should hold the oldest posts only")
 	}
 }
+
+func TestThreadsOpenedFromAllPostsKeepItsPanelAndOpenAtTheEnd(t *testing.T) {
+	w := newWeb(t)
+	opened, _, _ := w.svc.OpenThread(w.ctx, board.OpenThreadRequest{Actor: board.Actor{Person: "patch"}, OperationID: "d", Board: "design", Title: "Design thread", Body: "opening"})
+	reply, _, _ := w.svc.Reply(w.ctx, board.ReplyRequest{Actor: board.Actor{Person: "patch"}, OperationID: "d1", Thread: opened.Thread.ID, Body: "newest"})
+	get := func(path, tab string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", "http://192.168.1.10:8795"+path, nil)
+		r.RemoteAddr = "192.168.1.20:51000"
+		r.AddCookie(&http.Cookie{Name: "crew_board_person", Value: "lore"})
+		if tab != "" {
+			r.AddCookie(&http.Cookie{Name: "crew_board_tab", Value: tab})
+		}
+		rec := httptest.NewRecorder()
+		w.handler.ServeHTTP(rec, r)
+		return rec
+	}
+	if !strings.Contains(get("/posts", "").Header().Get("Set-Cookie"), "crew_board_tab=posts") {
+		t.Fatal("opening All posts does not remember the tab")
+	}
+	if !strings.Contains(get("/", "posts").Header().Get("Set-Cookie"), "crew_board_tab=boards") {
+		t.Fatal("opening the Boards tab does not switch back")
+	}
+	// The flat list links each thread at its newest post.
+	feed := get("/posts", "posts").Body.String()
+	if !strings.Contains(feed, `href="/t/`+opened.Thread.ID+`?at=last"`) {
+		t.Fatal("the All posts panel does not link threads at their newest post")
+	}
+	rec := get("/t/"+opened.Thread.ID+"?at=last", "posts")
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/t/"+opened.Thread.ID+"?page=last#"+reply.Post.ID {
+		t.Fatalf("?at=last went to %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+	// On the posts tab the thread page keeps the flat panel, with this thread current.
+	thread := get("/t/"+opened.Thread.ID+"?page=last", "posts").Body.String()
+	panel := thread[:strings.Index(thread, "</aside>")]
+	if !strings.Contains(panel, `class="threads flat"`) || !strings.Contains(panel, `<li class="current">`) || !strings.Contains(panel, `<a href="/posts" class="on">`) {
+		t.Fatal("a thread opened from All posts lost its panel")
+	}
+	// On the boards tab it shows the board grouping as before.
+	if thread = get("/t/"+opened.Thread.ID, "boards").Body.String(); !strings.Contains(thread[:strings.Index(thread, "</aside>")], `class="boards"`) {
+		t.Fatal("a thread opened from Boards should show the board panel")
+	}
+}

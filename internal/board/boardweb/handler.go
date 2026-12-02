@@ -334,7 +334,7 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	}
 	p := page{Title: "Something went wrong", Person: h.person(r), Error: err.Error()}
 	if p.Person != "" {
-		p.Nav = h.nav(r.Context(), p.Person, "", "")
+		p.Nav = h.panel(r, p.Person, "", "")
 	}
 	h.render(w, "error", p, status)
 }
@@ -382,6 +382,7 @@ func (h *Handler) boards(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
+	setTab(w, tabBoards)
 	nav := h.nav(r.Context(), person, "", "")
 	perBoard := map[string]int{}
 	if nav != nil {
@@ -435,20 +436,55 @@ func (h *Handler) feed(w http.ResponseWriter, r *http.Request) {
 		mine := p.Post.Author.Kind == board.AuthorPerson && p.Post.Author.Address == person && !p.Post.Remote
 		posts = append(posts, feedPost{RecentPost: p, Unread: !mine && postKey(p.Post) > cursors[p.Thread.ID]})
 	}
-	nav := h.nav(r.Context(), person, "", "")
-	if nav != nil {
-		nav.Feed = true
-		// The All posts tab lists threads flat, every board's together.
-		unread := h.unread(r.Context(), person)
-		if threads, err := h.svc.RecentThreads(r.Context(), navThreads); err == nil {
-			nav.Threads = nil
-			for _, t := range threads {
-				u := unread[t.ID]
-				nav.Threads = append(nav.Threads, navThread{Thread: t, Unread: u.Posts, Mentions: u.Mentions})
-			}
+	setTab(w, tabPosts)
+	nav := h.feedNav(r.Context(), person, "")
+	h.render(w, "feed", page{Title: "All posts", Person: person, Nav: nav, Data: map[string]any{"Posts": posts, "Next": recent.Next, "Older": before != ""}}, http.StatusOK)
+}
+
+// The left panel's tab is remembered in a cookie: All posts keeps its flat
+// thread list on the pages opened from it, until the Boards tab or a board
+// page is opened.
+const (
+	tabCookie = "crew_board_tab"
+	tabPosts  = "posts"
+	tabBoards = "boards"
+)
+
+func setTab(w http.ResponseWriter, tab string) {
+	http.SetCookie(w, &http.Cookie{Name: tabCookie, Value: tab, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: 365 * 24 * 3600})
+}
+
+func onPostsTab(r *http.Request) bool {
+	c, err := r.Cookie(tabCookie)
+	return err == nil && c.Value == tabPosts
+}
+
+// panel is the left panel for a page that is neither a tab's own page nor a
+// board page: whichever tab the reader last chose.
+func (h *Handler) panel(r *http.Request, person, boardName, thread string) *navData {
+	if onPostsTab(r) {
+		return h.feedNav(r.Context(), person, thread)
+	}
+	return h.nav(r.Context(), person, boardName, thread)
+}
+
+// feedNav is the All posts tab's panel: every board's recent threads in one
+// list, most recently active first.
+func (h *Handler) feedNav(ctx context.Context, person, current string) *navData {
+	nav := h.nav(ctx, person, "", current)
+	if nav == nil {
+		return nil
+	}
+	nav.Feed = true
+	unread := h.unread(ctx, person)
+	if threads, err := h.svc.RecentThreads(ctx, navThreads); err == nil {
+		nav.Threads = nil
+		for _, t := range threads {
+			u := unread[t.ID]
+			nav.Threads = append(nav.Threads, navThread{Thread: t, Unread: u.Posts, Mentions: u.Mentions})
 		}
 	}
-	h.render(w, "feed", page{Title: "All posts", Person: person, Nav: nav, Data: map[string]any{"Posts": posts, "Next": recent.Next, "Older": before != ""}}, http.StatusOK)
+	return nav
 }
 
 // postKey orders posts across sites as the store does: time written, then ID.
@@ -484,6 +520,7 @@ func (h *Handler) board(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
+	setTab(w, tabBoards)
 	h.render(w, "board", page{Title: b.Name, Person: person, Nav: h.nav(r.Context(), person, b.Name, ""), Data: map[string]any{"Board": b, "Threads": threads, "Unread": h.unread(r.Context(), person), "Archived": archived}}, http.StatusOK)
 }
 
@@ -517,6 +554,11 @@ func (h *Handler) thread(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		all, next = append(all, more.Posts...), more.Next
+	}
+	// ?at=last opens the thread at its newest post (the All posts panel's links).
+	if r.URL.Query().Get("at") == "last" && len(all) > 0 {
+		http.Redirect(w, r, "/t/"+read.Thread.ID+"?page=last#"+all[len(all)-1].ID, http.StatusSeeOther)
+		return
 	}
 	actor := board.Actor{Person: person}
 	cursor, _ := h.svc.Cursor(r.Context(), actor, read.Thread.ID)
@@ -584,7 +626,7 @@ func (h *Handler) thread(w http.ResponseWriter, r *http.Request) {
 		lastPost = all[len(all)-1].ID
 	}
 	b, _ := h.svc.GetBoard(r.Context(), read.Thread.Board)
-	h.render(w, "thread", page{Title: read.Thread.Title, Person: person, Nav: h.nav(r.Context(), person, read.Thread.Board, read.Thread.ID), Data: map[string]any{"Thread": read.Thread, "Board": b, "Posts": posts, "Page": number, "Pages": numbers, "Last": pages, "LastPost": lastPost}}, http.StatusOK)
+	h.render(w, "thread", page{Title: read.Thread.Title, Person: person, Nav: h.panel(r, person, read.Thread.Board, read.Thread.ID), Data: map[string]any{"Thread": read.Thread, "Board": b, "Posts": posts, "Page": number, "Pages": numbers, "Last": pages, "LastPost": lastPost}}, http.StatusOK)
 }
 
 // pageOf is the thread page that shows post id, or 0.
@@ -713,7 +755,7 @@ func (h *Handler) held(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	h.render(w, "held", page{Title: "Held media", Person: person, Nav: h.nav(r.Context(), person, "", ""), Data: held}, http.StatusOK)
+	h.render(w, "held", page{Title: "Held media", Person: person, Nav: h.panel(r, person, "", ""), Data: held}, http.StatusOK)
 }
 
 func (h *Handler) release(w http.ResponseWriter, r *http.Request) {
@@ -788,7 +830,7 @@ func (h *Handler) notices(w http.ResponseWriter, r *http.Request) {
 	if len(unread) > 0 {
 		newest = unread[0].ID
 	}
-	h.render(w, "notices", page{Title: "Notifications", Person: person, Nav: h.nav(r.Context(), person, "", ""), Data: map[string]any{"Unread": unread, "Capped": len(unread) >= maxUnreadShown, "Read": earlier, "Newest": newest, "Older": older, "Paged": before != ""}}, http.StatusOK)
+	h.render(w, "notices", page{Title: "Notifications", Person: person, Nav: h.panel(r, person, "", ""), Data: map[string]any{"Unread": unread, "Capped": len(unread) >= maxUnreadShown, "Read": earlier, "Newest": newest, "Older": older, "Paged": before != ""}}, http.StatusOK)
 }
 
 // openNotice marks one notice read and follows its link: to the post when

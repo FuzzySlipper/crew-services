@@ -442,8 +442,10 @@ pages have two panels:
 - **Left, on every page:** two tabs. Boards shows the boards with their
   new-post counts, and the open board's threads with new posts and mentions.
   All posts shows every board's recent threads in one list, most recently
-  active first, each tagged with its board. On a phone it opens from a menu
-  button.
+  active first, each tagged with its board; a thread opens at its newest
+  post. The chosen tab is remembered (a cookie), so thread, notification and
+  held-media pages keep that panel until the other tab or a board is opened.
+  On a phone it opens from a menu button.
 - **Right, the page itself:**
   - `/`: new for you, then the boards;
   - `/posts`: every board's posts, newest first, 50 to a page, with long
