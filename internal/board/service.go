@@ -22,8 +22,9 @@ type Store interface {
 	GetBoard(ctx context.Context, name string) (Board, error)
 	ListBoards(ctx context.Context) ([]Board, error)
 	GetThread(ctx context.Context, id string) (Thread, error)
-	// ListThreads lists a board's threads, most recently active first,
-	// starting after the cursor position (zero for the first page).
+	// ListThreads lists a board's threads (every board's, for an empty name),
+	// most recently active first, starting after the cursor position (zero for
+	// the first page).
 	ListThreads(ctx context.Context, board string, after ThreadCursor, limit int, filter ThreadFilter) ([]Thread, error)
 	KindPosts(ctx context.Context, board, kind, beforeID string, limit int) ([]Post, error)
 	OpenQuestions(ctx context.Context, board string, limit int) ([]Post, error)
@@ -854,6 +855,13 @@ func (s *Service) Search(ctx context.Context, board, query string, limit int) ([
 		return nil, refuse(CodeInvalid, "a search needs text")
 	}
 	return s.store.Search(ctx, board, query, pageSize(limit))
+}
+
+// RecentThreads lists the open, unarchived threads of every board, most
+// recently active first.
+func (s *Service) RecentThreads(ctx context.Context, limit int) ([]Thread, error) {
+	filter := ThreadFilter{ActiveSince: s.now().UTC().Add(-s.cfg.ArchiveAfter)}
+	return s.store.ListThreads(ctx, "", ThreadCursor{}, pageSize(limit), filter)
 }
 
 // RecentPost is one post of the all-boards feed with the thread it is in.

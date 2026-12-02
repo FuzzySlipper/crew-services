@@ -177,3 +177,6 @@ button.pill:hover, button.pill:focus-visible { color: var(--accent); border-colo
 .body.clip { max-height: 22rem; overflow: hidden; }
 .body.clip.clipped { -webkit-mask-image: linear-gradient(to bottom, #000 80%, transparent); mask-image: linear-gradient(to bottom, #000 80%, transparent); }
 .feedpost .more { display: inline-block; margin-top: .4rem; font-size: .85rem; }
+.threads.flat { margin: 0 !important; border-left: 0; }
+.threads.flat a { border-radius: 6px; padding-left: .6rem; }
+.threads.flat .meta .tag { font-size: .68rem; color: var(--accent-2); border: 1px solid var(--line); border-radius: 999px; padding: 0 .35rem; margin-right: .2rem; }

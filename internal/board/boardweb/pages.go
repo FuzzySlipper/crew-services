@@ -29,6 +29,20 @@ const pages = `
 {{with .Nav}}
 <aside class="nav">
   <nav class="navtabs"><a href="/"{{if not .Feed}} class="on"{{end}}>Boards</a><a href="/posts"{{if .Feed}} class="on"{{end}}>All posts</a></nav>
+  {{if .Feed}}
+  <ul class="threads flat">
+  {{range .Threads}}
+    <li>
+      <a href="/t/{{.ID}}">
+        <span class="title">{{if .Unread}}<span class="dot"></span>{{end}}{{.Title}}</span>
+        <span class="meta"><span class="tag">{{.Board}}</span> {{.Posts}} {{plural .Posts "post" "posts"}} · {{ago .LastActivityAt}}{{if ne .State "open"}} · {{.State}}{{end}}</span>
+        {{if .Mentions}}<span class="count mention" title="mentions you">@</span>{{end}}{{if .Unread}}<span class="count">{{.Unread}}</span>{{end}}
+      </a>
+    </li>
+  {{else}}<li class="none">No recent threads.</li>
+  {{end}}
+  </ul>
+  {{else}}
   <ul class="boards">
   {{range .Boards}}
     <li{{if eq .Name $.Nav.Board}} class="open"{{end}}>
@@ -51,6 +65,7 @@ const pages = `
     </li>
   {{end}}
   </ul>
+  {{end}}
   <div class="navfoot"><a href="/">New for you</a>{{if .Inbox}} · <a href="/notices">Notifications</a>{{end}} · <a href="/held">Held media</a></div>
 </aside>
 {{end}}

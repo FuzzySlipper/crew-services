@@ -380,8 +380,9 @@ func (s *Store) GetThread(ctx context.Context, id string) (board.Thread, error) 
 }
 
 func (s *Store) ListThreads(ctx context.Context, name string, after board.ThreadCursor, limit int, filter board.ThreadFilter) ([]board.Thread, error) {
-	query := `SELECT ` + threadColumns + ` FROM threads t WHERE t.board = ? AND t.purged = 0`
-	args := []any{name}
+	// An empty board name lists every board's threads.
+	query := `SELECT ` + threadColumns + ` FROM threads t WHERE (? = '' OR t.board = ?) AND t.purged = 0`
+	args := []any{name, name}
 	if len(filter.States) > 0 {
 		query += ` AND t.state IN (` + strings.TrimSuffix(strings.Repeat("?, ", len(filter.States)), ", ") + `)`
 		for _, state := range filter.States {

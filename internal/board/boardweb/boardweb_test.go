@@ -644,6 +644,14 @@ func TestAllPostsFeedListsEveryBoardNewestFirst(t *testing.T) {
 	}
 	at(`href="/t/` + ops.Thread.ID + `?post=` + ops.Post.ID + `#` + ops.Post.ID + `"`)
 	at(`<a href="/posts" class="on">All posts</a>`)
+	// The panel lists threads flat across boards, most recently active first.
+	panel := page[:strings.Index(page, "</aside>")]
+	if strings.Contains(panel, `class="boards"`) || !strings.Contains(panel, `class="threads flat"`) {
+		t.Fatal("the All posts panel should list threads flat, not by board")
+	}
+	if d, o := strings.Index(panel, "Design thread"), strings.Index(panel, "Ops thread"); d < 0 || o < 0 || d > o {
+		t.Fatal("the panel should list the design thread (newest reply) before the ops thread")
+	}
 	if strings.Count(page, `class="badge unread"`) != 3 {
 		t.Fatal("lore has read nothing, so all three posts should be new")
 	}

@@ -438,6 +438,15 @@ func (h *Handler) feed(w http.ResponseWriter, r *http.Request) {
 	nav := h.nav(r.Context(), person, "", "")
 	if nav != nil {
 		nav.Feed = true
+		// The All posts tab lists threads flat, every board's together.
+		unread := h.unread(r.Context(), person)
+		if threads, err := h.svc.RecentThreads(r.Context(), navThreads); err == nil {
+			nav.Threads = nil
+			for _, t := range threads {
+				u := unread[t.ID]
+				nav.Threads = append(nav.Threads, navThread{Thread: t, Unread: u.Posts, Mentions: u.Mentions})
+			}
+		}
 	}
 	h.render(w, "feed", page{Title: "All posts", Person: person, Nav: nav, Data: map[string]any{"Posts": posts, "Next": recent.Next, "Older": before != ""}}, http.StatusOK)
 }
