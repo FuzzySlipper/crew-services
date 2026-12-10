@@ -727,3 +727,59 @@ func TestThreadsOpenedFromAllPostsKeepItsPanelAndOpenAtTheEnd(t *testing.T) {
 		t.Fatal("a thread opened from Boards should show the board panel")
 	}
 }
+
+func TestJumpOpensAThreadOrPostFromPastedText(t *testing.T) {
+	w := newWeb(t)
+	opened, _, _ := w.svc.OpenThread(w.ctx, board.OpenThreadRequest{Actor: board.Actor{Person: "patch"}, OperationID: "d", Board: "design", Title: "Jump here", Body: "opening"})
+	reply, _, _ := w.svc.Reply(w.ctx, board.ReplyRequest{Actor: board.Actor{Person: "patch"}, OperationID: "d1", Thread: opened.Thread.ID, Body: "a reply"})
+	thread, post := opened.Thread.ID, reply.Post.ID
+	for text, want := range map[string]string{
+		thread:                               "/t/" + thread,
+		"  " + thread + "\n":                 "/t/" + thread,
+		post:                                 "/t/" + thread + "?post=" + post + "#" + post,
+		"thread " + thread + " post " + post: "/t/" + thread + "?post=" + post + "#" + post,
+		"https://board.dragonden.stream/t/" + thread + "?page=2": "/t/" + thread,
+	} {
+		rec := w.do("GET", "/go?id="+url.QueryEscape(text), "lore", nil)
+		if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != want {
+			t.Errorf("%q went to %d %q, want %q", text, rec.Code, rec.Header().Get("Location"), want)
+		}
+	}
+	for _, text := range []string{"not an id", "den-01M6FAWVQT2T275NKB0T59AEFA"} {
+		if rec := w.do("GET", "/go?id="+url.QueryEscape(text), "lore", nil); rec.Code != http.StatusNotFound {
+			t.Errorf("%q: %d, want 404", text, rec.Code)
+		}
+	}
+	if page := w.do("GET", "/", "lore", nil).Body.String(); !strings.Contains(page, `<form method="get" action="/go">`) {
+		t.Error("the top bar has no jump box")
+	}
+}
+
+func TestKindsArePickedWithChips(t *testing.T) {
+	w := newWeb(t)
+	q, _, _ := w.svc.OpenThread(w.ctx, board.OpenThreadRequest{Actor: board.Actor{Person: "patch"}, OperationID: "q", Board: "design", Title: "A question", Body: "why?", Kind: board.KindQuestion})
+	page := w.do("GET", "/t/"+q.Thread.ID, "lore", nil).Body.String()
+	if strings.Contains(page, `<select name="kind"`) {
+		t.Fatal("a kind dropdown is left")
+	}
+	// The reply on the question starts as an answer; the thread form as a note.
+	box := page[strings.Index(page, `data-parent="`+q.Post.ID+`"`):]
+	box = box[:strings.Index(box, "</details>")]
+	if !strings.Contains(box, `value="answer" checked`) {
+		t.Fatal("replying to a question does not start as an answer")
+	}
+	bottom := page[strings.Index(page, `id="replyform"`):]
+	if !strings.Contains(bottom, `value="" checked`) || !strings.Contains(bottom, `value="decision"`) {
+		t.Fatal("the thread reply form should start as a note and offer every kind")
+	}
+	// A new thread offers no answer.
+	if b := w.do("GET", "/b/design", "lore", nil).Body.String(); strings.Contains(b, `value="answer"`) || !strings.Contains(b, `value="question"`) {
+		t.Fatal("the new-thread form's kinds are wrong")
+	}
+	// The chosen chip is what is posted.
+	w.do("POST", "/t/"+q.Thread.ID+"/reply", "lore", url.Values{"op": {"a1"}, "parent": {q.Post.ID}, "kind": {"answer"}, "body": {"because"}})
+	read, _ := w.svc.ReadThread(w.ctx, q.Thread.ID, "", 10)
+	if last := read.Posts[len(read.Posts)-1]; last.Kind != board.KindAnswer {
+		t.Fatalf("posted kind %q", last.Kind)
+	}
+}

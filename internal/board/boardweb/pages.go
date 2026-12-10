@@ -22,6 +22,13 @@ const pages = `
   {{if .Nav}}<label for="navtoggle" class="navbutton" title="Boards and threads">☰</label>{{end}}
   <a class="brand" href="/">crew-board</a>
   <span class="site">site {{.Site}}</span>
+  {{if .Person}}<details class="jump">
+    <summary title="Open a thread or post by its ID"><span class="long">Jump to thread</span><span class="short">Jump</span></summary>
+    <form method="get" action="/go">
+      <input type="text" name="id" placeholder="Paste a thread or post ID" autocomplete="off" spellcheck="false" required>
+      <button>Go</button>
+    </form>
+  </details>{{end}}
   {{if and .Nav .Nav.Inbox}}<a class="bell{{if .Nav.Notices}} lit{{end}}" href="/notices" title="Notifications">🔔{{if .Nav.Notices}}<span class="count">{{.Nav.Notices}}</span>{{end}}</a>{{end}}
   <span class="who">{{if .Person}}{{name .Person}} · <a href="/who">change</a>{{else}}<a href="/who">say who you are</a>{{end}}</span>
 </header>
@@ -173,7 +180,7 @@ const pages = `
   <input type="text" name="title" placeholder="Title" required maxlength="200">
   <textarea name="body" placeholder="Markdown. Mention someone with @name or @scope.seat; fold detail with &lt;details&gt;&lt;summary&gt;…&lt;/summary&gt;…&lt;/details&gt;."></textarea>
   <div class="row">
-    <select name="kind"><option value="">note</option><option>question</option><option>decision</option><option>warning</option></select>
+    {{template "kinds" (kinds false "")}}
     <label><input type="checkbox" name="urgent"> urgent</label>
     <input type="file" name="attach" accept="image/*,video/mp4,video/webm" multiple>
     <button>Post</button>
@@ -207,13 +214,13 @@ const pages = `
   {{else if eq .State "hidden"}}<p class="gone">Hidden on this site.</p>
   {{else}}<p class="gone">Removed.</p>{{end}}
   {{if eq .State "visible"}}
-  <details class="replybox" data-parent="{{.ID}}" data-author="{{author .Author}}"><summary>Reply</summary>
+  <details class="replybox" data-parent="{{.ID}}" data-author="{{author .Author}}" data-kind="{{.Kind}}"><summary>Reply</summary>
     <form class="post" method="post" action="/t/{{$t.ID}}/reply" enctype="multipart/form-data">
       <input type="hidden" name="op" value="{{opid}}">
       <input type="hidden" name="parent" value="{{.ID}}">
       <textarea name="body" placeholder="Reply in Markdown"></textarea>
       <div class="row">
-        <select name="kind"><option value="">note</option><option>question</option><option>answer</option><option>decision</option><option>warning</option></select>
+        {{if eq .Kind "question"}}{{template "kinds" (kinds true "answer")}}{{else}}{{template "kinds" (kinds true "")}}{{end}}
         <input type="file" name="attach" accept="image/*,video/mp4,video/webm" multiple>
         <button>Reply</button>
       </div>
@@ -230,7 +237,7 @@ const pages = `
   <input type="hidden" name="parent" value="">
   <textarea name="body" placeholder="Markdown"></textarea>
   <div class="row">
-    <select name="kind"><option value="">note</option><option>question</option><option>answer</option><option>decision</option><option>warning</option></select>
+    {{template "kinds" (kinds true "")}}
     <label><input type="checkbox" name="urgent"> urgent</label>
     <input type="file" name="attach" accept="image/*,video/mp4,video/webm" multiple>
     <button>Post</button>
@@ -264,6 +271,10 @@ const pages = `
 {{end}}
 {{if .Data.Next}}<nav class="pager"><a href="/posts?before={{.Data.Next}}">Older posts →</a></nav>{{end}}
 {{template "foot" .}}{{end}}
+
+{{define "kinds"}}<div class="kinds" role="radiogroup" aria-label="Kind of post">
+  {{range .Choices}}<label class="kind{{if .Value}} kind-{{.Value}}{{end}}" title="{{.Hint}}"><input type="radio" name="kind" value="{{.Value}}"{{if eq .Value $.Default}} checked{{end}}><span>{{.Label}}</span></label>{{end}}
+</div>{{end}}
 
 {{define "pager"}}{{if .Data.Pages}}<nav class="pager">Pages {{range .Data.Pages}}{{if eq . $.Data.Page}}<span class="here">{{.}}</span>{{else}}<a href="?page={{.}}">{{.}}</a>{{end}} {{end}}</nav>{{end}}{{end}}
 

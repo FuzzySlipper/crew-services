@@ -167,6 +167,11 @@
   var section = document.querySelector("section.threadreply");
   if (section) section.hidden = true;
 
+  // Aiming at a question starts the reply as an answer; anything else as a note.
+  function pickKind(kind) {
+    var radio = form.querySelector('input[name=kind][value="' + kind + '"]');
+    if (radio) radio.checked = true;
+  }
   function aimAt(id, author) {
     parent.value = id || "";
     title.textContent = id ? "Reply to " + author : "Reply to the thread";
@@ -223,10 +228,11 @@
     d.querySelector("summary").addEventListener("click", function (event) {
       event.preventDefault();
       open(d.getAttribute("data-parent"), d.getAttribute("data-author"));
+      pickKind(d.getAttribute("data-kind") === "question" ? "answer" : "");
       keepDraft();
     });
   });
-  aim.addEventListener("click", function () { aimAt("", ""); keepDraft(); body.focus(); });
+  aim.addEventListener("click", function () { aimAt("", ""); pickKind(""); keepDraft(); body.focus(); });
   closer.addEventListener("click", function () { remember(); panel.hidden = true; });
 
   // The selected text, with list items keeping their number (or a dash), which
@@ -316,4 +322,15 @@
   }
   mark();
   window.addEventListener("load", mark);
+})();
+
+// Opening the jump box puts the cursor in it; Escape closes it.
+(function () {
+  var jump = document.querySelector("details.jump");
+  if (!jump) return;
+  var input = jump.querySelector("input");
+  jump.addEventListener("toggle", function () { if (jump.open) input.focus(); });
+  jump.addEventListener("keydown", function (event) {
+    if (event.key === "Escape") { jump.open = false; jump.querySelector("summary").focus(); }
+  });
 })();

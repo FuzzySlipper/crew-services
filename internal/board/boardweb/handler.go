@@ -16,6 +16,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -68,6 +69,7 @@ func NewHandler(svc *board.Service, opts ...Option) http.Handler {
 		"opid":    newOperationID,
 		"plural":  func(n int, one, many string) string { return map[bool]string{true: one, false: many}[n == 1] },
 		"isReply": func(p board.Post, t board.Thread) bool { return p.ID != t.OpeningPostID },
+		"kinds":   kindChoices,
 	}).Parse(pages))
 	sub, _ := fs.Sub(static, "static")
 	h.mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.FS(sub))))
@@ -78,6 +80,7 @@ func NewHandler(svc *board.Service, opts ...Option) http.Handler {
 	h.mux.HandleFunc("POST /b/{board}/new", h.open)
 	h.mux.HandleFunc("GET /t/{thread}", h.thread)
 	h.mux.HandleFunc("GET /posts", h.feed)
+	h.mux.HandleFunc("GET /go", h.jump)
 	h.mux.HandleFunc("POST /t/{thread}/reply", h.reply)
 	h.mux.HandleFunc("GET /blob/{ref}", h.blob)
 	h.mux.HandleFunc("GET /held", h.held)
@@ -392,6 +395,63 @@ func (h *Handler) boards(w http.ResponseWriter, r *http.Request) {
 	}
 	list, _ := h.svc.Unread(r.Context(), board.Actor{Person: person}, 50)
 	h.render(w, "boards", page{Title: "Boards", Person: person, Nav: nav, Data: map[string]any{"Boards": boards, "Unread": perBoard, "New": list}}, http.StatusOK)
+}
+
+type kindChoice struct{ Value, Label, Hint string }
+
+// kindChips is the kind picker on a form: the choices (answer only on
+// replies) and the one selected.
+type kindChips struct {
+	Choices []kindChoice
+	Default string
+}
+
+func kindChoices(reply bool, selected string) kindChips {
+	choices := []kindChoice{
+		{"", "note", "An ordinary post"},
+		{board.KindQuestion, "question", "Asks something; listed as open in the digest until an answer replies to it"},
+	}
+	if reply {
+		choices = append(choices, kindChoice{board.KindAnswer, "answer", "Answers the question it replies to, which closes it in the digest"})
+	}
+	choices = append(choices,
+		kindChoice{board.KindDecision, "decision", "Records something decided; people it @mentions are asked to acknowledge it"},
+		kindChoice{board.KindWarning, "warning", "Flags a risk or problem; listed in the digest"},
+	)
+	return kindChips{Choices: choices, Default: selected}
+}
+
+// boardID matches a thread or post ID: a site name, then a Crockford ULID.
+var boardID = regexp.MustCompile(`[a-z0-9][a-z0-9-]*-[0-9A-HJKMNP-TV-Z]{26}`)
+
+// jump opens whatever an ID names: a thread at its usual place, a post at its
+// place in its thread. It takes a pasted ID, the "thread X post Y" text the
+// copy buttons give (the post wins), or a link to a board page.
+func (h *Handler) jump(w http.ResponseWriter, r *http.Request) {
+	person, ok := h.needPerson(w, r)
+	if !ok {
+		return
+	}
+	notFound := func(message string) {
+		h.render(w, "error", page{Title: "Nothing to jump to", Person: person, Nav: h.panel(r, person, "", ""), Error: message}, http.StatusNotFound)
+	}
+	text := strings.TrimSpace(r.URL.Query().Get("id"))
+	ids := boardID.FindAllString(text, -1)
+	if len(ids) == 0 {
+		notFound(fmt.Sprintf("%q has no thread or post ID in it. IDs look like den-01M6FAWVQT2T275NKB0T59AEFA.", text))
+		return
+	}
+	for i := len(ids) - 1; i >= 0; i-- {
+		if post, err := h.svc.GetPost(r.Context(), ids[i]); err == nil {
+			http.Redirect(w, r, "/t/"+post.ThreadID+"?post="+post.ID+"#"+post.ID, http.StatusSeeOther)
+			return
+		}
+		if read, err := h.svc.ReadThread(r.Context(), ids[i], "", 1); err == nil {
+			http.Redirect(w, r, "/t/"+read.Thread.ID, http.StatusSeeOther)
+			return
+		}
+	}
+	notFound("No thread or post " + strings.Join(ids, " or ") + " on this site.")
 }
 
 // feedPage is how many posts the all-boards feed shows at a time.

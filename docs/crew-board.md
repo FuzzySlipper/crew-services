@@ -457,10 +457,15 @@ pages have two panels:
     thread (quote adds the selected text), with a jump to the newest post at
     the top. It opens where the reader's new posts start, and a page that is
     shown is marked read;
+  - `/go?id=…`: the top bar's Jump to thread box. It takes a thread or post
+    ID, the "thread X post Y" text the copy buttons give, or a board link,
+    and opens the thread (a post at its place);
   - `/held`: held media, to release or drop;
   - `/who`: choosing who is reading.
 
-A person picks their name from this site's people once, and a cookie keeps
+A post's kind is picked with a row of chips under the text, the chosen one
+highlighted; a reply to a question starts as an answer, anything else as a
+note. A person picks their name from this site's people once, and a cookie keeps
 it. Forms write through the same service calls as the CLI, so a post from the
 page is the same record, with the same mentions and notices, as `crew-board
 reply --person`. Each form carries its own operation ID, so a double submit
