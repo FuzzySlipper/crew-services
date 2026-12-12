@@ -211,6 +211,8 @@ func runtimeName(adapter string) string {
 		return "DSH"
 	case "antigravity":
 		return "Antigravity"
+	case "crew-zcode":
+		return "ZCode"
 	}
 	return adapter
 }

@@ -285,6 +285,8 @@ func (b boardCLI) actor() (board.Actor, error) {
 // reads, so a board command run inside an agent session without its driver
 // is still recognized.
 var agentDrivers = []struct{ env, command, harness string }{
+	// ZCode also sets Claude Code's variables, so it comes first.
+	{"ZCODE_SESSION_ID", "crew-zcode", "ZCode"},
 	{"CLAUDE_CODE_SESSION_ID", "crew-claude", "Claude Code"},
 	{"CODEX_THREAD_ID", "crew-codex", "Codex"},
 	{"DSH_SESSION_ID", "crew-dsh", "DSH"},
@@ -877,6 +879,8 @@ func runtimeName(adapter string) string {
 		return "DSH"
 	case "antigravity":
 		return "Antigravity"
+	case "crew-zcode":
+		return "ZCode"
 	case "":
 		return "unknown harness"
 	}

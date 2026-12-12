@@ -75,6 +75,26 @@ func driversFromEnv() {
 	}
 }
 
+// includeOwn adds the calling runtime's driver to DriverURLs when no entry
+// names it, so a session started before CREW_DRIVER_URLS listed its driver
+// still finds itself (its address, its model).
+func includeOwn(ownURL string) {
+	ownURL = strings.TrimRight(strings.TrimSpace(ownURL), "/")
+	if ownURL == "" {
+		return
+	}
+	for _, url := range DriverURLs {
+		if url == ownURL {
+			return
+		}
+	}
+	urls := map[string]string{"own": ownURL}
+	for name, url := range DriverURLs {
+		urls[name] = url
+	}
+	DriverURLs = urls
+}
+
 // Who lists the sessions every reachable driver knows. A driver that does not
 // answer is reported in skipped rather than failing the list.
 func Who(ctx context.Context, urls map[string]string) (sessions []SessionInfo, skipped []string) {
@@ -262,6 +282,7 @@ func Main(ctx context.Context, args []string, self, ownURL string, stdin io.Read
 		return 2
 	}
 	driversFromEnv()
+	includeOwn(ownURL)
 	switch args[0] {
 	case "who":
 		return who(ctx, args[1:], self, stdout, stderr)
@@ -356,7 +377,7 @@ func Lookup(ctx context.Context, address string) (SessionInfo, bool) {
 	return SessionInfo{}, false
 }
 
-var runtimeNames = map[string]string{"claude-code": "Claude Code", "codex": "Codex", "dsh": "DeepSeek Harness", "antigravity": "Antigravity"}
+var runtimeNames = map[string]string{"claude-code": "Claude Code", "codex": "Codex", "dsh": "DeepSeek Harness", "antigravity": "Antigravity", "zcode": "ZCode"}
 
 // Describe names a sender session: its runtime and working directory.
 func Describe(s SessionInfo) string {

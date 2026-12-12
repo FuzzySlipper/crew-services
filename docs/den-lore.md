@@ -10,6 +10,7 @@ den-agents, through a forward-only SSH tunnel. Access for maintenance is
 | Hermes (`default`, `luna`) | yes, adapter `crew-hermes-den-lore` | see [hermes.md](hermes.md#den-lore-windows-lores-hermes) |
 | DSH (Lore's own, `C:\dev\DSH`) | yes, adapter `crew-dsh-den-lore` | below |
 | DSH (Marinara's, `C:\dev\Marinara-DSH`) | no | Marinara's engine; left alone |
+| ZCode (desktop app and CLI) | yes, adapter `crew-zcode` | see [zcode.md](zcode.md) |
 | Codex desktop app | no | its shared-daemon mode is off on Windows |
 
 ## Scheduled tasks (`\crew\`, run as `lore` at startup, S4U, no window)
@@ -20,9 +21,13 @@ den-agents, through a forward-only SSH tunnel. Access for maintenance is
 | `crew-hermes` | `~\.crew-services\crew-hermes.ps1` | `~\.crew-services\logs\crew-hermes.log` |
 | `crew dsh host` | `C:\dev\DSH\host.ps1`: `dsh web` on 127.0.0.1:3081 | `C:\dev\DSH\run\host.log` (holds the launch token) |
 | `crew-dsh` | `~\.crew-services\crew-dsh.ps1` (`-dsh-log` reads the token from host.log) | `~\.crew-services\logs\crew-dsh.log` |
+| `crew-zcode` | `~\.crew-services\crew-zcode.ps1` | `~\.crew-services\logs\crew-zcode.log` |
 
 Each script restarts its process in a loop. The sources are in
-`scripts/hermes-windows/` and `scripts/windows-dsh/`.
+`scripts/hermes-windows/`, `scripts/windows-dsh/` and `scripts/zcode-windows/`.
+`~\.config\crew\env` names the tunnel's ends (`CREW_FABRIC_URL`,
+`CREW_BOARD_URL`) for drivers that read it, and `CREW_DRIVER_URLS` (User)
+lists `dsh`, `hermes` and `zcode`.
 
 ## Lore's DSH
 
@@ -60,6 +65,6 @@ Each script restarts its process in a loop. The sources are in
   `dsh-crew-inject` on den-agents (`dsh-crew/update.sh` does) and copy its
   `lib` over.
 
-`crew-dsh`, `crew-hermes`: build with `GOOS=windows GOARCH=amd64
+`crew-dsh`, `crew-hermes`, `crew-zcode`: build with `GOOS=windows GOARCH=amd64
 CGO_ENABLED=0 go build ./cmd/NAME`, stop the task, copy the `.exe` into
 `C:\Users\lore\.local\bin`, start the task.

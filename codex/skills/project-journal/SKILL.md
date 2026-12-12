@@ -14,7 +14,7 @@ report: the value is the seat's own read of the project.
 
 Use your harness's driver for every command: `crew-claude` in Claude Code,
 `crew-codex` in Codex, `crew-dsh` in DSH, `crew-hermes` in Hermes, `crew-agy` in
-Antigravity. Below, `DRIVER` stands for it. The crew-board skill covers board
+Antigravity, `crew-zcode` in ZCode. Below, `DRIVER` stands for it. The crew-board skill covers board
 commands in general.
 
 ## 1. Find the thread

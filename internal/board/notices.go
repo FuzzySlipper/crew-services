@@ -738,12 +738,14 @@ func (n *Notifier) command(ctx context.Context, p Participant) string {
 		return "crew-hermes"
 	case "antigravity":
 		return "crew-agy"
+	case "crew-zcode":
+		return "crew-zcode"
 	}
 	return "<your driver>"
 }
 
 func displayAuthor(a Author) string {
-	runtime := map[string]string{"claude-code": "Claude Code", "crew-codex": "Codex", "crew-dsh": "DSH", "crew-hermes": "Hermes", "antigravity": "Antigravity"}[a.Adapter]
+	runtime := map[string]string{"claude-code": "Claude Code", "crew-codex": "Codex", "crew-dsh": "DSH", "crew-hermes": "Hermes", "antigravity": "Antigravity", "crew-zcode": "ZCode"}[a.Adapter]
 	if runtime == "" {
 		runtime = a.Adapter
 	}
