@@ -1,0 +1,14 @@
+# The crew tunnel: this host's 127.0.0.1:18787 and :18794 to den-agents' fabric
+# and crew-board. Its key (~/.ssh/crew-tunnel) may only forward those two ports
+# on den-agents (restrict,permitopen,command=/bin/false in authorized_keys).
+[Unit]
+Description=crew tunnel to den-agents (fabric and crew-board)
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/ssh -N -i %h/.ssh/crew-tunnel -o IdentitiesOnly=yes -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o StrictHostKeyChecking=yes -o UserKnownHostsFile=%h/.crew-services/known_hosts -L 127.0.0.1:18787:127.0.0.1:8787 -L 127.0.0.1:18794:127.0.0.1:8794 agent@192.168.1.10
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

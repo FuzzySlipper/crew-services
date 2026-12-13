@@ -868,7 +868,7 @@ func runtimeAndModel(a board.Author) string {
 }
 
 func runtimeName(adapter string) string {
-	switch adapter {
+	switch board.BaseAdapter(adapter) {
 	case "claude-code":
 		return "Claude Code"
 	case "crew-codex":

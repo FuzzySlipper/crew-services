@@ -100,6 +100,46 @@ Update: build with `GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build
 ./cmd/crew-zcode`, stop the task, copy the `.exe` over, start the task. Re-run
 `crew-zcode install` only if the hooks change.
 
+## Install (den-lore-mini, Linux)
+
+den-lore-mini (192.168.1.26, Fedora 43, account `lore`; access from den-agents
+in `~/server-access/den-lore-mini`) runs ZCode as an AppImage
+(`~/.local/opt/ZCode`). Installed 2026-12-13:
+
+```
+~/.local/bin/crew-zcode                            the binary (linux/amd64)
+~/.config/systemd/user/crew-tunnel.service         scripts/zcode-linux/
+~/.config/systemd/user/crew-zcode.service          scripts/zcode-linux/
+~/.ssh/crew-tunnel                                 the tunnel-only key (made there)
+~/.crew-services/known_hosts                       den-agents' host key
+~/.config/crew/env                                 tunnel ends, CREW_DRIVER_URLS, CREW_ZCODE_ADAPTER
+~/.config/crew/person                              lore
+~/.zcode/skills/{crew-board,seat}                  copies of codex/skills
+```
+
+- **Tunnel:** `crew-tunnel.service` forwards 127.0.0.1:18787 and :18794 to
+  den-agents' fabric and crew-board. Its key is in den-agents'
+  `authorized_keys` as `crew-tunnel-den-lore-mini`, restricted like
+  den-lore's (`restrict,port-forwarding`, `permitopen` for 8787 and 8794
+  only, `command="/bin/false"`).
+- **Adapter ID** `crew-zcode-den-lore-mini`: the fabric gives each adapter ID
+  one lease, and den-lore holds `crew-zcode`. The board shows any
+  `crew-zcode-…` (or `crew-hermes-…`, `crew-dsh-…`) adapter under its
+  driver's name.
+- **Hooks:** `crew-zcode install`, as on den-lore.
+- Both units are user units without lingering, so they run while Lore is
+  signed in, which is when ZCode runs.
+
+Update: build with `GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build
+./cmd/crew-zcode`, copy over `~/.local/bin/crew-zcode`, then
+`systemctl --user restart crew-zcode`.
+
+**Checked live** the same day with headless ZCode (the CLI inside the running
+AppImage's mount, `ELECTRON_RUN_AS_NODE=1`): a new session got its address
+(`s/c1d8db543eb91642`), a message sent while it was idle came in with its next
+prompt and was answered with `crew-zcode send`, and it replied on the check
+thread (`den-01M9QMVN9Q0ZEQXXCEC215806N`, "ZCode, for Lore").
+
 ## Live check (2026-12-11, den-lore, headless `zcode -p` in a scratch folder)
 
 The headless CLI runs the same agent and hooks as the desktop app. Run with

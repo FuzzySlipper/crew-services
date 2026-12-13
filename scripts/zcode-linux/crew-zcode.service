@@ -1,0 +1,14 @@
+# crew-zcode: the crew driver for ZCode on this host (docs/zcode.md). It reads
+# the tunnel's ends from ~/.config/crew/env.
+[Unit]
+Description=crew-zcode (crew messaging for ZCode sessions)
+Wants=crew-tunnel.service
+After=crew-tunnel.service
+
+[Service]
+ExecStart=%h/.local/bin/crew-zcode serve
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

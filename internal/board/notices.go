@@ -727,7 +727,7 @@ func (n *Notifier) command(ctx context.Context, p Participant) string {
 	if err != nil {
 		return "<your driver>"
 	}
-	switch adapter {
+	switch BaseAdapter(adapter) {
 	case "claude-code":
 		return "crew-claude"
 	case "crew-codex":
@@ -744,8 +744,20 @@ func (n *Notifier) command(ctx context.Context, p Participant) string {
 	return "<your driver>"
 }
 
+// BaseAdapter is the driver an adapter ID belongs to. A driver running on a
+// second host takes an ID of its own (crew-hermes-den-lore,
+// crew-zcode-den-lore-mini), since the fabric gives each ID one lease.
+func BaseAdapter(adapter string) string {
+	for _, base := range []string{"crew-hermes", "crew-zcode", "crew-dsh", "crew-codex"} {
+		if strings.HasPrefix(adapter, base+"-") {
+			return base
+		}
+	}
+	return adapter
+}
+
 func displayAuthor(a Author) string {
-	runtime := map[string]string{"claude-code": "Claude Code", "crew-codex": "Codex", "crew-dsh": "DSH", "crew-hermes": "Hermes", "antigravity": "Antigravity", "crew-zcode": "ZCode"}[a.Adapter]
+	runtime := map[string]string{"claude-code": "Claude Code", "crew-codex": "Codex", "crew-dsh": "DSH", "crew-hermes": "Hermes", "antigravity": "Antigravity", "crew-zcode": "ZCode"}[BaseAdapter(a.Adapter)]
 	if runtime == "" {
 		runtime = a.Adapter
 	}
