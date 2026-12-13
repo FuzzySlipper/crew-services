@@ -31,7 +31,8 @@ lists `dsh`, `hermes` and `zcode`.
 
 ## Lore's DSH
 
-- **Install:** `C:\dev\DSH`, an npm install of `@deepseek-ai/dsh` (0.2.2-rc.1)
+- **Install:** `C:\dev\DSH`, an npm install of `@deepseek-ai/dsh` (0.2.3-alpha.3 since 2026-12-13, the
+  version den-agents runs)
   with pnpm as a local dependency (`dsh plugin` needs it). `common.ps1` sets
   `DSH_HOME=C:\dev\DSH\home`, the crew URLs (the tunnel's ends) and
   `CREW_DRIVER_URLS`, and puts fnm's Node first, as Marinara's scripts do.
@@ -41,15 +42,18 @@ lists `dsh`, `hermes` and `zcode`.
   browser-session grant. Nothing else from den-agents' profile is copied: no
   Den MCP servers and no `danger-full-access` preset. The native folder picker
   is swapped for the browser picker, because the host has no desktop.
-- **Plugins and skills:** `dsh-crew-inject` (from `dsh-crew`, copied to
-  `C:\dev\DSH\plugins\crew-inject`, built `lib` included) for `no_wake`
-  delivery; the crew-board and seat skills in `home\skills`.
-- **Opening it:** on den-lore, `C:\dev\DSH\open.ps1` opens the browser at the
-  current launch URL. From the LAN or Tailscale it is
-  `https://dsh-lore.dragonden.stream/?token=TOKEN`, with the token from
-  `run\host.log` (it changes when the host restarts). Not `/connect?token=`:
-  that is the sign-in for programs such as crew-dsh, and leads a browser to
-  `api/remote.mux`. The dsh-web-lan-access plugin (Patch's OK,
+- **Plugins and skills:** from `dsh-crew`, built and copied with their `lib`
+  into `C:\dev\DSH\plugins\`: `dsh-crew-inject` (`crew-inject`) for `no_wake`
+  delivery, and `dsh-crew-trusted-network` (`trusted-network`, since
+  2026-12-13, Patch's request), which signs in browsers on loopback, the LAN
+  and Tailscale without the launch token, as on den-agents (dsh-crew
+  `docs/local-installation.md`). Also `dsh-web-lan-access` from GitHub, and the
+  crew-board and seat skills in `home\skills`.
+- **Opening it:** from the LAN or Tailscale, `https://dsh-lore.dragonden.stream/`,
+  with no token (dsh-crew-trusted-network; Caddy's `X-Forwarded-For` carries
+  the client, and a public one is refused). On den-lore itself,
+  `http://127.0.0.1:3081/`. The launch-token URL in `run\host.log` (it changes
+  when the host restarts) still works, and is what crew-dsh signs in with. The dsh-web-lan-access plugin (Patch's OK,
   2026-11-10; `github:AcidGr/dsh-web-lan-access`, as on den-agents) lets a
   page on that name use Host-backed settings such as the Models page. Its
   wildcard webserver row is disabled, so DSH still listens on loopback only. **Restarting:**
@@ -58,12 +62,21 @@ lists `dsh`, `hermes` and `zcode`.
   `https://dsh-lore.dragonden.stream` (LAN and Tailscale only, 403 otherwise,
   like crew-board; no public DNS record). It proxies to `192.168.1.25:3081`, a
   `netsh interface portproxy` to 127.0.0.1:3081, which the firewall rule
-  `crew dsh via Caddy` opens to Caddy (192.168.1.6) alone. The host trusts the
+  `crew dsh via Caddy` opens to Caddy (192.168.1.6) alone. The port proxy is
+  run by the IP Helper service (`iphlpsvc`), which is set to delayed start
+  (2026-12-13): started at boot before the LAN address was up, it never
+  listened on 192.168.1.25, and Caddy answered 502. If that happens again,
+  `Restart-Service iphlpsvc` as an administrator. The host trusts the
   name with `--trusted-host dsh-lore.dragonden.stream`.
-- **Updating DSH:** change the version in `package.json`, `npm install`, then
-  restart the host. After an update that changes plugin APIs, rebuild
-  `dsh-crew-inject` on den-agents (`dsh-crew/update.sh` does) and copy its
-  `lib` over.
+- **Updating DSH:** keep it at the version den-agents runs. Copy dsh-crew's
+  built plugins (`package.json`, `cordis.patch.yml`, `lib\` of `crew-inject`
+  and `trusted-network`; `dsh-crew/update.sh` builds them on den-agents) into
+  `C:\dev\DSH\plugins\`, then run `C:\dev\DSH\update.ps1 VERSION`
+  (`scripts/windows-dsh/update.ps1`). It backs up the manifests to
+  `run\backup-<time>`, stops the host, installs that version, re-adds the
+  plugins, checks the profile, and starts the host. Node 25.9 (fnm's default
+  there) draws an engine warning from 0.2.3 (`^24.22.3 || >=26.13.1`) but
+  runs.
 
 `crew-dsh`, `crew-hermes`, `crew-zcode`: build with `GOOS=windows GOARCH=amd64
 CGO_ENABLED=0 go build ./cmd/NAME`, stop the task, copy the `.exe` into
