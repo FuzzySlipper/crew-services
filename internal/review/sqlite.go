@@ -81,6 +81,12 @@ func OpenSQLite(ctx context.Context, path string, clock Clock, capacity int) (*S
 		db.Close()
 		return nil, fmt.Errorf("migrate crew review round identity: %w", err)
 	}
+	// Every runner lane claims twice a second, and almost every job is long
+	// finished; without this each claim scanned the whole table (2026-12-14).
+	if _, err = db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS crew_review_jobs_state ON crew_review_jobs(state)`); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migrate crew review job state index: %w", err)
+	}
 	if _, err = db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS crew_review_submissions (id TEXT PRIMARY KEY, idem_key TEXT NOT NULL UNIQUE, material_hash TEXT NOT NULL, request_json TEXT NOT NULL, phase TEXT NOT NULL, review_round_id INTEGER NOT NULL DEFAULT 0, gate_json TEXT, job_id TEXT NOT NULL DEFAULT '', failure TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("migrate crew review submissions: %w", err)

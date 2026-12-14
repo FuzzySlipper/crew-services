@@ -232,6 +232,8 @@ Wants=network-online.target crew-review.service
 ExecStart=/usr/bin/ssh -F /home/agent/server-access/den-services/config -NT -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -R 127.0.0.1:8413:127.0.0.1:8413 target
 Restart=always
 RestartSec=3
+RestartSteps=6
+RestartMaxDelaySec=60
 
 [Install]
 WantedBy=default.target
@@ -247,6 +249,16 @@ runner or submitting a review. The Den MCP `crew-review` backend remains
 `http://127.0.0.1:8413`; from its point of view that address is the remote end
 of the tunnel. This topology requires the service account's existing key-only
 SSH route to `den-services` and remote forwarding support.
+
+**A stale forward after a network drop.** If the connection drops without a
+clean close, `den-services`' sshd keeps the old session, and its hold on port
+8413, until it notices the session is dead. With no `ClientAliveInterval` there
+that is TCP keepalive's two hours, and every new tunnel fails meanwhile with
+`remote port forwarding failed for listen port 8413` (2,081 restarts on
+2026-12-05, about 1.7 hours). The restart delay backs off from 3 seconds to a
+minute so that wait is quiet. `ClientAliveInterval 30` and
+`ClientAliveCountMax 3` in `den-services`' sshd config would end such a session
+within about 90 seconds.
 
 The Den MCP facade's `submit_task_for_review` tool forwards the public
 project/task/repository/ref/checks/summary envelope to

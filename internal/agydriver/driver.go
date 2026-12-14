@@ -140,6 +140,8 @@ type Driver struct {
 	pumpMu     sync.Mutex
 	wake       chan struct{}
 	passes     int
+	// goneSince is the pass on which each session was first seen inactive.
+	goneSince map[string]int
 	// noWakeHeld marks conversations whose fabric head is a no_wake message
 	// the pump released, so passes leave it for a PreInvocation hook.
 	noWakeHeld map[string]time.Time
@@ -155,6 +157,33 @@ const turnContextBudget = time.Second
 // resumeScanEvery is how many passes go by between looks for agy processes
 // resuming a known conversation with --conversation.
 const resumeScanEvery = 5
+
+// inactiveEvery is how many passes a conversation whose process is gone waits
+// between claims. Such a session cannot be woken, so a claim only settles a
+// head it was dispatched before exiting, and a driver remembers every
+// conversation it ever saw: claiming each one on every pass kept crew-messaging at 15-20%
+// CPU (2026-12-14). A session that comes back is claimed on every pass again.
+const inactiveEvery = 150
+
+// skipInactive reports whether this pass leaves a session alone. A session is
+// claimed on the first pass that finds it gone, which settles whatever was in
+// flight when it exited, and then only every inactiveEvery passes. The pump
+// holds pumpMu.
+func (d *Driver) skipInactive(id string, inactive bool) bool {
+	if !inactive {
+		delete(d.goneSince, id)
+		return false
+	}
+	if d.goneSince == nil {
+		d.goneSince = map[string]int{}
+	}
+	since, seen := d.goneSince[id]
+	if !seen {
+		d.goneSince[id] = d.passes
+		return false
+	}
+	return (d.passes-since)%inactiveEvery != 0
+}
 
 func New(fabric Fabric, native Native, procs Processes, now func() time.Time, cfg Config, log *slog.Logger) (*Driver, error) {
 	if cfg.LeaseDuration == 0 {
@@ -533,6 +562,9 @@ func (d *Driver) Pump(ctx context.Context) {
 	d.refreshSeats(ctx)
 	d.settleSeatDispatches(ctx)
 	for _, s := range d.snapshot() {
+		if d.skipInactive(s.ConversationID, d.availability(s) == "inactive") {
+			continue
+		}
 		for _, r := range d.routes(s) {
 			for i := 0; i < 20; i++ {
 				delivered, err := d.deliverOne(ctx, s.ConversationID, r)

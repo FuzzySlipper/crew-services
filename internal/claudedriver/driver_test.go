@@ -1083,3 +1083,60 @@ func TestSeatCommands(t *testing.T) {
 		t.Fatalf("send as a seat left = %d %q", code, errOut)
 	}
 }
+
+// countClaims counts the claims the driver makes for each address.
+type countClaims struct {
+	*fabricclient.Client
+	mu     sync.Mutex
+	claims map[string]int
+}
+
+func (f *countClaims) Claim(ctx context.Context, request fabricclient.ClaimRequest) (fabricclient.Claim, error) {
+	f.mu.Lock()
+	f.claims[request.RecipientAddress]++
+	f.mu.Unlock()
+	return f.Client.Claim(ctx, request)
+}
+
+func (f *countClaims) count(address string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.claims[address]
+}
+
+// A session whose process is gone is claimed on the first pass that finds it
+// gone and then rarely, since nothing can be delivered to it; once it is back
+// it is claimed on every pass and gets its mail.
+func TestExitedSessionsAreClaimedRarely(t *testing.T) {
+	h := newHarness(t)
+	fabric := &countClaims{Client: h.fabric, claims: map[string]int{}}
+	driver := h.newDriverWith(t, fabric)
+	if err := driver.Start(h.ctx); err != nil {
+		t.Fatal(err)
+	}
+	sock := h.socket(t, "gone")
+	address := h.register(t, driver, "session-gone", sock)
+	driver.Pump(h.ctx)
+	if n := fabric.count(address); n != 1 {
+		t.Fatalf("live session claimed %d times in one pass", n)
+	}
+	if err := os.Remove(sock); err != nil {
+		t.Fatal(err)
+	}
+	h.send(t, "later", address, "for when you are back", "next_turn")
+	for i := 0; i < 20; i++ {
+		driver.Pump(h.ctx)
+	}
+	if n := fabric.count(address); n != 2 {
+		t.Fatalf("exited session claimed %d times over 20 passes, want once more", n)
+	}
+	if got := h.states(t, address); len(got) != 1 || got[0] != "queued" {
+		t.Fatalf("while gone=%v", got)
+	}
+	resumed := h.socket(t, "gone-resumed")
+	h.register(t, driver, "session-gone", resumed)
+	driver.Pump(h.ctx)
+	if sent := h.inbox.sent(); len(sent) != 1 || sent[0].socket != resumed {
+		t.Fatalf("after resume=%#v", sent)
+	}
+}
