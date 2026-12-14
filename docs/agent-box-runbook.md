@@ -256,9 +256,11 @@ clean close, `den-services`' sshd keeps the old session, and its hold on port
 that is TCP keepalive's two hours, and every new tunnel fails meanwhile with
 `remote port forwarding failed for listen port 8413` (2,081 restarts on
 2026-12-05, about 1.7 hours). The restart delay backs off from 3 seconds to a
-minute so that wait is quiet. `ClientAliveInterval 30` and
-`ClientAliveCountMax 3` in `den-services`' sshd config would end such a session
-within about 90 seconds.
+minute so that wait is quiet. Since 2026-12-14 `den-services` has
+`/etc/ssh/sshd_config.d/50-client-alive.conf` (`ClientAliveInterval 30`,
+`ClientAliveCountMax 3`), which ends such a session within about 90 seconds.
+Its sshd is socket-activated, so `systemctl reload ssh` can fail while the
+service is idle; the next connection starts sshd with the new settings.
 
 The Den MCP facade's `submit_task_for_review` tool forwards the public
 project/task/repository/ref/checks/summary envelope to
