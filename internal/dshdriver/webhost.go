@@ -151,6 +151,13 @@ func JournalTokens(unit, baseURL string) TokenSource {
 		}
 		creds, ok := ParseLaunchLine(string(out))
 		if !ok {
+			// Where user journals are not kept apart, the unit's lines are
+			// in the system journal only.
+			if system, err := exec.CommandContext(ctx, "journalctl", "--user-unit", unit, "-o", "cat", "--no-pager", "-n", "2000").Output(); err == nil {
+				creds, ok = ParseLaunchLine(string(system))
+			}
+		}
+		if !ok {
 			return Credentials{}, fmt.Errorf("no dsh web launch token in the %s journal", unit)
 		}
 		if baseURL != "" {
@@ -199,6 +206,11 @@ type WebHost struct {
 	http          *http.Client
 	callTimeout   time.Duration
 	promptTimeout time.Duration
+	// Trusted, when set, is the host's URL to call without a launch token
+	// when none can be found. A host with dsh-crew's trusted-network plugin
+	// admits loopback callers without one, and the token's log line does not
+	// outlive log rotation on a host that runs for weeks (2026-12-14).
+	Trusted string
 
 	mu        sync.Mutex
 	base      string
@@ -226,7 +238,13 @@ func (h *WebHost) connect(ctx context.Context) (string, error) {
 	}
 	creds, err := h.tokens(ctx)
 	if err != nil {
-		return "", &notSentError{err}
+		if h.Trusted == "" {
+			return "", &notSentError{err}
+		}
+		// A refusal comes back as a 401, and the call reports the host
+		// unreachable after one more try.
+		h.base, h.connected = strings.TrimRight(h.Trusted, "/"), true
+		return h.base, nil
 	}
 	query := url.Values{"token": {creds.Token}, "interactions": {"none"}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, creds.BaseURL+"/connect?"+query.Encode(), nil)

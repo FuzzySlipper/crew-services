@@ -122,6 +122,7 @@ func serve(args []string) error {
 		tokens = dshdriver.LogTokens(cfg.DSHLog, cfg.DSHURL)
 	}
 	host := dshdriver.NewWebHost(tokens)
+	host.Trusted = cfg.TrustedURL
 	driver := dshdriver.NewDriver(fabric, host, time.Now, cfg, log)
 	driver.Lookup = crewcli.Lookup
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

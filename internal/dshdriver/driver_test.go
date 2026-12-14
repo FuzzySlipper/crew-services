@@ -51,6 +51,9 @@ type fakeHost struct {
 	token  string
 	cookie string
 	gen    int
+	// trustAll admits any caller without a cookie, like a host whose
+	// trusted-network plugin admits loopback.
+	trustAll bool
 	server *httptest.Server
 
 	sessions map[string]*fakeSession
@@ -195,7 +198,7 @@ func (h *fakeHost) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	cookie, err := r.Cookie("dsh-auth")
 	h.mu.Lock()
-	valid := err == nil && h.cookie != "" && cookie.Value == h.cookie
+	valid := h.trustAll || err == nil && h.cookie != "" && cookie.Value == h.cookie
 	h.mu.Unlock()
 	if !valid {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
@@ -1141,5 +1144,33 @@ func TestSeatDispatchIsSettledAfterAHandoverToAnotherDriver(t *testing.T) {
 		if r.RecipientAddress == seat {
 			t.Fatalf("claimed the seat it no longer holds: %+v", r)
 		}
+	}
+}
+
+// With no launch token to be found, the host is called without one at its
+// trusted URL, which a host that admits loopback answers; one that does not is
+// reported unreachable.
+func TestWebHostCallsATrustedHostWithoutAToken(t *testing.T) {
+	host := newFakeHost(t)
+	host.add("session-a", SessionSummary{}, true, false)
+	noToken := func(context.Context) (Credentials, error) {
+		return Credentials{}, errors.New("no dsh web launch token in the journal")
+	}
+	web := NewWebHost(noToken)
+	web.Trusted = host.server.URL + "/"
+	if _, err := web.List(context.Background()); err == nil {
+		t.Fatal("listed sessions from a host that wants a token")
+	} else if !strings.Contains(err.Error(), "not reachable") {
+		t.Fatalf("refusal = %v", err)
+	}
+	host.mu.Lock()
+	host.trustAll = true
+	host.mu.Unlock()
+	sessions, err := web.List(context.Background())
+	if err != nil || len(sessions) != 1 || sessions[0].SessionID != "session-a" {
+		t.Fatalf("sessions = %+v, %v", sessions, err)
+	}
+	if host.connects != 0 {
+		t.Fatalf("connected %d times without a token", host.connects)
 	}
 }

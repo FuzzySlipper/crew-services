@@ -37,6 +37,9 @@ type Config struct {
 	ReplyCommand string
 	// Runtime is the runtime name `who` shows: dsh, or hermes.
 	Runtime string
+	// TrustedURL is the web host to call without a launch token when none
+	// can be found.
+	TrustedURL string
 	// Recent limits discovery to sessions updated within this window.
 	Recent time.Duration
 }
@@ -52,6 +55,7 @@ func Defaults() Config {
 		ClaimDuration: 45 * time.Second,
 		ControlListen: "127.0.0.1:8793",
 		DSHUnit:       "dsh-web.service",
+		TrustedURL:    "http://127.0.0.1:3080",
 		ReconcileWait: time.Second,
 		Recent:        14 * 24 * time.Hour,
 	}
@@ -70,6 +74,7 @@ func Parse(args []string) (Config, error) {
 	flags.StringVar(&cfg.ControlListen, "control-listen", cfg.ControlListen, "loopback address of the send/who API")
 	flags.StringVar(&cfg.DSHUnit, "dsh-unit", cfg.DSHUnit, "systemd user unit running dsh web (its journal holds the launch token)")
 	flags.StringVar(&cfg.DSHLog, "dsh-log", cfg.DSHLog, "file dsh web logs to, read for the launch token instead of the journal")
+	flags.StringVar(&cfg.TrustedURL, "trusted-url", cfg.TrustedURL, "web host URL to call without a launch token when none is found (a host whose trusted-network plugin admits loopback); empty to require the token")
 	flags.StringVar(&cfg.DSHURL, "dsh-url", cfg.DSHURL, "web host URL (default: the one dsh web logged)")
 	flags.DurationVar(&cfg.ReconcileWait, "reconcile-wait", cfg.ReconcileWait, "wait after an ambiguous prompt before checking the session for it")
 	flags.DurationVar(&cfg.Recent, "recent", cfg.Recent, "give addresses to sessions updated within this window")
