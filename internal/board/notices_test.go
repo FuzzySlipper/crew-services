@@ -117,7 +117,7 @@ func TestNoticesGoToMentionsRepliesAndFollowers(t *testing.T) {
 		t.Fatal("the author's own seat was notified")
 	}
 	x := w.mail(w.x)
-	if len(x) != 1 || !strings.HasPrefix(x[0], "next_turn|You were mentioned by rusty-engine.reviewer (Claude Code, "+w.a+`) in "Cache layout" (board rusty-engine):`) ||
+	if len(x) != 1 || !strings.HasPrefix(x[0], "next_step|You were mentioned by rusty-engine.reviewer (Claude Code, "+w.a+`) in "Cache layout" (board rusty-engine):`) ||
 		!strings.Contains(x[0], "Read it with: crew-codex board read "+opened.Post.ID) || !strings.Contains(x[0], "Answer on the board with: crew-codex board reply "+opened.Post.ID) {
 		t.Fatalf("mail to x = %q", x)
 	}
@@ -130,7 +130,7 @@ func TestNoticesGoToMentionsRepliesAndFollowers(t *testing.T) {
 	reply := w.reply(board.Actor{SessionAddress: w.x}, opened.Thread.ID, "", "Per material. --urgent matters here")
 	n.Pass(w.ctx)
 	got = noticesByRecipient(t, w)
-	if g := got["rusty-engine.reviewer/"+reply.Post.ID]; g.Reason != board.ReasonReply || g.State != board.NoticeSent || g.Policy != "next_turn" {
+	if g := got["rusty-engine.reviewer/"+reply.Post.ID]; g.Reason != board.ReasonReply || g.State != board.NoticeSent || g.Policy != "next_step" {
 		t.Fatalf("reply notice to the seat = %+v", g)
 	}
 	if _, self := got[w.x+"/"+reply.Post.ID]; self {

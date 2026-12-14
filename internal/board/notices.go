@@ -18,13 +18,16 @@ func (m Mention) Participant() Participant {
 	return Participant{Kind: m.Kind, Address: m.Address, Site: m.Site}
 }
 
-// activation is the fabric activation policy for a notice reason: being
-// named or answered waits for the next turn; following a thread never wakes.
+// activation is the fabric activation policy for a notice reason. Being
+// named or answered reaches a running turn at its next step (never cancelling
+// it) and wakes an idle session; next_turn would hold it until the turn ends,
+// which in a session that waits on subagents can be an hour (2026-12-14).
+// Following a thread never wakes.
 func activation(reason string) string {
 	if reason == ReasonSubscription {
 		return "no_wake"
 	}
-	return "next_turn"
+	return "next_step"
 }
 
 // noticesFor works out who hears about a new post: whoever it mentions, the
