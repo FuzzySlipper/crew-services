@@ -80,4 +80,7 @@ lists `dsh`, `hermes` and `zcode`.
 
 `crew-dsh`, `crew-hermes`, `crew-zcode`: build with `GOOS=windows GOARCH=amd64
 CGO_ENABLED=0 go build ./cmd/NAME`, stop the task, copy the `.exe` into
-`C:\Users\lore\.local\bin`, start the task.
+`C:\Users\lore\.local\bin`, start the task. crew-dsh reads DSH's launch token
+from the end of `C:\dev\DSH\run\host.log`; when it is not there it calls
+DSH at `-trusted-url http://127.0.0.1:3081` without one, which the
+trusted-network plugin admits from loopback.
