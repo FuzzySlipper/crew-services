@@ -295,14 +295,31 @@ environment, with MSVC's directory ahead of Git's own `link` on `PATH`.
 - **Runtime packs:** `scripts/build-runtime-pack.sh --desktop` builds
   `target/runtime-pack/win-x64`. A product runs against a pack only when its
   SDK pin is the pack's revision (`CSHARP_PRODUCT_ABI_MISMATCH` otherwise).
-- **Published pairs:** Engine's `scripts/publish-windows-pair-packs.sh --host
-  den-win11 --checkout C:/dev/rusty-engine` builds a published pair's win-x64
-  archives here and adds them to its release (Engine
-  `docs/csharp-distribution.md`). The `rusty-windows-pairs` user timer on
-  den-agents (`scripts/install-windows-pair-publisher.sh`) runs it with
-  `--if-missing` every 30 minutes, so each new Latest pair gets them within
-  the hour; `journalctl --user -u rusty-windows-pairs` shows its runs. A
-  build takes a few minutes of the box's CPU while sessions run.
+- **Published pairs:** the box is a self-hosted GitHub Actions runner for
+  FuzzySlipper/rusty-engine (labels `self-hosted`, `windows`, `den-win11`).
+  Engine's pair workflow builds each pair's win-x64 archives here, with DLSS
+  from `C:\Users\agent\sdk\nvidia-dlss-310.9.1`, and publishes them with
+  the Linux pair (Engine `docs/csharp-distribution.md`). While the runner is
+  offline, pair publication waits. A build takes the box's CPU for a while,
+  and much longer when it starts cold.
+  - The runner is the auto-start service
+    `actions.runner.FuzzySlipper-rusty-engine.den-win11`, running as `.\agent`
+    (`Get-Service actions.runner.*`; its logs are in `C:\ci\runner\_diag`).
+  - Everything it keeps is under `C:\ci`: the runner, its work directory
+    `C:\ci\w`, and the warm Cargo target and Chromium distribution
+    (`C:\ci\target`, `C:\ci\cef`). It never uses `C:\dev\rusty-engine`.
+  - C: is the only disk, and when it fills sshd stalls every connection
+    (`Exceeded MaxStartups`). The pair job removes
+    `C:\ci\target` when C: has under 60 GB free, and refuses to build under
+    40 GB.
+  - To re-register it, take a token from
+    `gh api -X POST repos/FuzzySlipper/rusty-engine/actions/runners/registration-token`
+    and run `C:\ci\runner\config.cmd` without `--runasservice`. Over SSH,
+    the runner cannot install its service or accept the blank password, so
+    the service was created with `New-Service` for
+    `C:\ci\runner\bin\RunnerService.exe`. Then its account was set with
+    `Win32_Service.Change` (`StartName='.\agent'`, `StartPassword=''`), and
+    `agent` was given "Log on as a service".
 - **Gotchas:** PowerShell 5.1 reads BOM-less scripts as ANSI, so keep copied
   scripts ASCII. MSBuild reuse nodes and the Nx daemon outlive a build and keep
   its redirected log open; instances set `MSBUILDDISABLENODEREUSE=1` and
