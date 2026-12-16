@@ -454,3 +454,61 @@ func TestNotInsertedIsFencedToTheInstanceThatDispatched(t *testing.T) {
 		t.Fatalf("old instance not-inserted=%v", err)
 	}
 }
+
+// Outside a turn a no_wake message gives way to the first message that can
+// start one. That message then blocks the address while it is in flight, even
+// though the no_wake is older, and inside the turn the no_wake goes first.
+func TestNoWakeGivesWayToAWakeOutsideATurn(t *testing.T) {
+	ctx := context.Background()
+	for _, availability := range []string{"idle", "inactive"} {
+		t.Run(availability, func(t *testing.T) {
+			_, svc, closeDB, alpha, beta, _ := deliveryFixture(t)
+			defer closeDB()
+			bob, err := svc.PutBinding(ctx, service.PutBindingRequest{Address: "agent/carol", ActorAdapterID: beta.AdapterID, LeaseToken: beta.LeaseToken, AdapterID: beta.AdapterID, TargetRef: "carol", Capabilities: []string{"deliver_next_step", "deliver_when_idle", "wake_inactive"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			send := func(op, policy string) string {
+				t.Helper()
+				sent, err := svc.SubmitMessage(ctx, service.SubmitMessageRequest{ProducerID: alpha.AdapterID, LeaseToken: alpha.LeaseToken, OperationID: op, SenderAddress: "agent/alice", RecipientAddress: "agent/carol", Body: op, ActivationPolicy: policy, TTL: time.Hour})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return sent.Delivery.DeliveryID
+			}
+			claim := func(op, state string) service.ClaimDeliveryResult {
+				t.Helper()
+				got, err := svc.ClaimDelivery(ctx, service.ClaimDeliveryRequest{AdapterID: beta.AdapterID, LeaseToken: beta.LeaseToken, OperationID: op, RecipientAddress: "agent/carol", RecipientGeneration: bob.Generation, Availability: state, ClaimDuration: time.Minute})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return got
+			}
+			quiet := send("quiet", "no_wake")
+			if got := claim("alone", availability); got.Claimed || got.Reason != "not_eligible" {
+				t.Fatalf("a lone no_wake=%#v", got)
+			}
+			wake := send("wake", "next_step")
+			send("later", "next_turn")
+			got := claim("wake", availability)
+			if !got.Claimed || got.Delivery.DeliveryID != wake {
+				t.Fatalf("claim behind a no_wake=%#v", got)
+			}
+			if blocked := claim("while-claimed", "busy"); blocked.Claimed || blocked.Reason != "head_claimed" {
+				t.Fatalf("second claim=%#v", blocked)
+			}
+			if _, err := svc.BeginDispatch(ctx, service.BeginDispatchRequest{AdapterID: beta.AdapterID, LeaseToken: beta.LeaseToken, OperationID: "begin", DeliveryID: wake, ClaimToken: got.ClaimToken, NativeAttemptRef: "n-1"}); err != nil {
+				t.Fatal(err)
+			}
+			if blocked := claim("while-dispatching", "busy"); blocked.Claimed || blocked.Reason != "head_dispatching" || blocked.Head.DeliveryID != wake {
+				t.Fatalf("claim during a dispatch=%#v", blocked)
+			}
+			if _, err := svc.Acknowledge(ctx, service.ReconcileDeliveryRequest{AdapterID: beta.AdapterID, LeaseToken: beta.LeaseToken, OperationID: "ack", DeliveryID: wake, NativeAttemptRef: "n-1"}); err != nil {
+				t.Fatal(err)
+			}
+			if inTurn := claim("in-turn", "busy"); !inTurn.Claimed || inTurn.Delivery.DeliveryID != quiet {
+				t.Fatalf("in the turn=%#v", inTurn)
+			}
+		})
+	}
+}

@@ -117,7 +117,7 @@ func (s *Store) claim(ctx context.Context, tx *sql.Tx, now time.Time, r store.De
 	}
 	binding := route.binding
 	for {
-		head, found, err := headForUpdate(ctx, tx, r.Address, r.Generation)
+		head, found, err := headForUpdate(ctx, tx, r.Address, r.Generation, r.Availability)
 		if err != nil {
 			return store.DeliveryOperationResult{}, err
 		}
@@ -168,8 +168,18 @@ func (s *Store) claim(ctx context.Context, tx *sql.Tx, now time.Time, r store.De
 func noClaim(reason string, head *store.Delivery) store.DeliveryOperationResult {
 	return store.DeliveryOperationResult{Claim: store.ClaimResult{Claimed: false, Reason: reason, Head: head}}
 }
-func headForUpdate(ctx context.Context, q queryer, address string, generation int64) (store.Delivery, bool, error) {
-	row := q.QueryRowContext(ctx, deliveryProjection+` FROM deliveries WHERE recipient_address=? AND recipient_generation=? AND state NOT IN ('delivered','failed','expired','cancelled','outcome_unknown') ORDER BY accepted_sequence ASC LIMIT 1`, address, generation)
+
+// headForUpdate is the delivery an address hands out next. Whatever is already
+// claimed or dispatching comes first, so an address never has two in flight.
+// Then the oldest queued message, except that outside a turn a no_wake
+// message, which can only join a turn, gives way to the oldest message that
+// can start one: it used to hold that message back for hours (2026-12-15). It
+// keeps its place among the rest and goes out once a turn is running.
+func headForUpdate(ctx context.Context, q queryer, address string, generation int64, availability string) (store.Delivery, bool, error) {
+	row := q.QueryRowContext(ctx, deliveryProjection+` FROM deliveries WHERE recipient_address=? AND recipient_generation=? AND state NOT IN ('delivered','failed','expired','cancelled','outcome_unknown')
+		ORDER BY state='queued',
+			?<>'busy' AND EXISTS (SELECT 1 FROM messages m WHERE m.message_id=deliveries.message_id AND m.activation_policy IN ('no_wake','never_wake')),
+			accepted_sequence ASC LIMIT 1`, address, generation, availability)
 	v, err := scanDelivery(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return store.Delivery{}, false, nil

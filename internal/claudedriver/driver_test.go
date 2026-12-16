@@ -411,7 +411,6 @@ func TestNoWakeGoesOnlyThroughInTurnHooks(t *testing.T) {
 	h.driver.SetBusy("session-6", true)
 	h.send(t, "quiet-1", address, "fyi one", "no_wake")
 	h.send(t, "quiet-2", address, "fyi two", "no_wake")
-	h.send(t, "step", address, "gate failed", "next_step")
 	for i := 0; i < 4; i++ {
 		h.driver.Pump(h.ctx)
 		h.clock.Advance(31 * time.Second)
@@ -421,7 +420,7 @@ func TestNoWakeGoesOnlyThroughInTurnHooks(t *testing.T) {
 	if n := len(h.inbox.sent()); n != 0 {
 		t.Fatalf("no_wake posted to the inbox (%d posts)", n)
 	}
-	if got := h.states(t, address); strings.Join(got, ",") != "queued,queued,queued" {
+	if got := h.states(t, address); strings.Join(got, ",") != "queued,queued" {
 		t.Fatalf("before any hook=%v", got)
 	}
 
@@ -430,6 +429,7 @@ func TestNoWakeGoesOnlyThroughInTurnHooks(t *testing.T) {
 	if event != "UserPromptSubmit" || !strings.Contains(text, "fyi one") || strings.Contains(text, "fyi two") {
 		t.Fatalf("busy hook=%q %q", event, text)
 	}
+	h.send(t, "step", address, "gate failed", "next_step")
 	if got := h.states(t, address); strings.Join(got, ",") != "dispatching,queued,queued" {
 		t.Fatalf("after the busy hook=%v", got)
 	}
@@ -505,9 +505,9 @@ func TestTurnContextIsEmptyWhenNothingIsPending(t *testing.T) {
 }
 
 // The fabric delivers an address in order. A no_wake behind a next_turn head
-// waits while that head waits for idle; a no_wake head on an idle session
-// holds back a next_turn behind it until a turn starts.
-func TestNoWakeKeepsAddressOrder(t *testing.T) {
+// waits while that head waits for idle; a no_wake ahead of a next_turn on an
+// idle session lets it pass, and goes into the turn it starts.
+func TestNoWakeNeverHoldsBackAWake(t *testing.T) {
 	h := newHarness(t)
 	sock := h.socket(t, "thirteen")
 	address := h.register(t, h.driver, "session-13", sock)
@@ -534,18 +534,13 @@ func TestNoWakeKeepsAddressOrder(t *testing.T) {
 	h.send(t, "quiet-2", address, "fyi again", "no_wake")
 	h.send(t, "turn-2", address, "wake me", "next_turn")
 	h.driver.Pump(h.ctx)
-	if n := len(h.inbox.sent()); n != 1 {
-		t.Fatalf("posted past a no_wake head (%d posts)", n)
+	if sent := h.inbox.sent(); len(sent) != 2 || !strings.Contains(sent[1].text, "wake me") {
+		t.Fatalf("held back by a no_wake=%#v", sent)
 	}
 	if _, text := h.hook(t, h.driver, "session-13", "busy", true); !strings.Contains(text, "fyi again") {
 		t.Fatalf("busy hook=%q", text)
 	}
 	h.hook(t, h.driver, "session-13", "step", true)
-	h.driver.SetBusy("session-13", false)
-	h.driver.Pump(h.ctx)
-	if sent := h.inbox.sent(); len(sent) != 2 || !strings.Contains(sent[1].text, "wake me") {
-		t.Fatalf("after the turn=%#v", sent)
-	}
 	if got := h.states(t, address); strings.Join(got, ",") != "delivered,delivered,delivered,delivered" {
 		t.Fatalf("final=%v", got)
 	}

@@ -34,7 +34,7 @@ func newMessageService(t *testing.T, path string, clock *mutableClock, ids servi
 	if err != nil {
 		t.Fatalf("Open() error = %v", err)
 	}
-	svc, err := service.New(persistence, clock, service.WithMaxLeaseDuration(time.Hour), service.WithMaxTTLDuration(time.Hour), service.WithTokenGenerator(tokenSequence("alpha-token", "beta-token", "replacement-token", "claim-token-2", "claim-token-3")), service.WithIDGenerator(ids))
+	svc, err := service.New(persistence, clock, service.WithMaxLeaseDuration(time.Hour), service.WithMaxTTLDuration(time.Hour), service.WithTokenGenerator(tokenSequence("alpha-token", "beta-token", "replacement-token", "claim-token-2", "claim-token-3", "extra-1", "extra-2", "extra-3", "extra-4", "extra-5", "extra-6")), service.WithIDGenerator(ids))
 	if err != nil {
 		_ = persistence.Close()
 		t.Fatalf("New() error = %v", err)

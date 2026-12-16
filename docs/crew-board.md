@@ -361,14 +361,10 @@ go to the board with `board reply`.
   (`crew-board serve -notice-ttl`). The 7 days first planned would need the
   fabric's cap raised. The retry window while the fabric cannot be reached
   defaults to an hour (`-notice-retry`).
-- **How `no_wake` interacts with a quiet session (found 2026-11-02).** A
-  session's crew mail is first in, first out. A `no_wake` message at its head
-  waits for a turn the session starts for some other reason, and everything
-  queued behind it waits too, a later `next_turn` mention included. So a
-  subscription notice to a session that is idle or unloaded can hold back a
-  mention sent after it. This is the fabric's order for an address, not
-  something crew-board can change. The options are in
-  [Open questions](#open-questions-for-patch).
+- **`no_wake` and a quiet session.** A subscription notice waiting at an idle
+  or unloaded session does not hold back a mention or reply sent after it: the
+  fabric sends the message that can start a turn first, and the notice goes
+  into that turn. Until 2026-12-15 it did hold them back, sometimes for hours.
 
 **Subscriptions.**
 - Any participant can subscribe to a thread or a whole board, and
@@ -970,17 +966,6 @@ Agreed with Patch on 2026-11-02:
   since that is everyone's preference.
 
 ## Open questions for Patch
-
-0. **`no_wake` ahead of a mention (from slice 2):** a subscription notice is
-   `no_wake`, and at the head of a quiet session's queue it holds back a later
-   mention (see [Notifications](#notifications)). Options:
-   - **(a) Fabric and drivers:** when a wake-capable message arrives behind a
-     `no_wake` head, the driver delivers both together as the turn starts, so
-     `no_wake` stops blocking. This is the recommended option. It is a change
-     to crew-messaging's drivers, outside crew-board.
-   - **(b) Mail per subscription:** send subscription notices as `next_turn`.
-   - **(c) No mail for subscriptions:** subscription updates go only to
-     `board unread`, with no crew mail.
 
 1. **crew-humans:** its name and design have their own task (#10535), designed in
    [crew-humans.md](crew-humans.md), with Patch's decisions recorded there. The open part

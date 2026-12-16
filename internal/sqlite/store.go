@@ -512,9 +512,11 @@ func (s *Store) Mailbox(ctx context.Context, address string) ([]store.Delivery, 
 }
 
 // HeadDelivery is strictly observational. Terminal rows are skipped, while
-// the first nonterminal item prevents selection of later queued work.
+// an item claimed or dispatching comes before queued work, as it does for a
+// claim. Which queued item a claim takes also depends on availability; see
+// headForUpdate.
 func (s *Store) HeadDelivery(ctx context.Context, address string, generation int64) (*store.Delivery, error) {
-	row := s.db.QueryRowContext(ctx, deliveryProjection+` FROM deliveries WHERE recipient_address = ? AND recipient_generation = ? AND state NOT IN ('delivered','failed','expired','cancelled','outcome_unknown') ORDER BY accepted_sequence ASC LIMIT 1`, address, generation)
+	row := s.db.QueryRowContext(ctx, deliveryProjection+` FROM deliveries WHERE recipient_address = ? AND recipient_generation = ? AND state NOT IN ('delivered','failed','expired','cancelled','outcome_unknown') ORDER BY state = 'queued', accepted_sequence ASC LIMIT 1`, address, generation)
 	delivery, err := scanDelivery(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil

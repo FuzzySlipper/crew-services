@@ -183,7 +183,8 @@ next, so seat mail follows its own rules:
 
 - **Queue on the seat.** The delivery's recipient is the seat address, and the
   submission records the seat's `generation`. FIFO is per seat address and seat
-  generation, with the same head-of-line rule as any other address.
+  generation, with the same head-of-line rule as any other address (outside a
+  turn, a `no_wake` gives way to mail that can start one).
 - **Resolve the holder at claim time, not at submission.** An adapter claims
   seat mail with the seat address and the seat generation. The claim succeeds
   only for the adapter that owns the current holder's session binding, and only

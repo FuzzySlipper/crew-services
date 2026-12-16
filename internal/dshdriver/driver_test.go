@@ -54,7 +54,7 @@ type fakeHost struct {
 	// trustAll admits any caller without a cookie, like a host whose
 	// trusted-network plugin admits loopback.
 	trustAll bool
-	server *httptest.Server
+	server   *httptest.Server
 
 	sessions map[string]*fakeSession
 	order    []string

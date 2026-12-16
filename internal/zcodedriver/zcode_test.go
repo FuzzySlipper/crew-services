@@ -51,7 +51,7 @@ func context_(t *testing.T, out []byte) (string, string) {
 	}
 	var v struct {
 		HookSpecificOutput struct{ HookEventName, AdditionalContext string }
-		Decision, Reason string
+		Decision, Reason   string
 	}
 	if err := json.Unmarshal(out, &v); err != nil {
 		t.Fatalf("hook printed %s: %v", out, err)
