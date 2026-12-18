@@ -62,8 +62,9 @@ func (s *Service) noticesFor(ctx context.Context, now time.Time, thread Thread, 
 	}
 	var changes []Change
 	for _, p := range order {
-		// Another site's participants hear from their own site.
-		if s.isSelf(post.Author, p) || p.Site != s.cfg.Site {
+		// Another site's participants hear from their own site, and a system
+		// producer has nobody reading its mail.
+		if s.isSelf(post.Author, p) || p.Site != s.cfg.Site || p.Kind == AuthorSystem {
 			continue
 		}
 		changes = append(changes, Change{Notice: s.notice(now, thread, post, p, reasons[p])})
@@ -132,6 +133,9 @@ func (s *Service) subscription(ctx context.Context, request SubscribeRequest) (S
 	who, err := s.author(ctx, request.Actor)
 	if err != nil {
 		return Subscription{}, err
+	}
+	if who.Kind == AuthorSystem {
+		return Subscription{}, refuse(CodeInvalid, "a system producer cannot follow threads: nothing reads its mail")
 	}
 	return Subscription{Participant: who.Participant(), Thread: request.Thread, Board: request.Board, CreatedAt: s.now().UTC()}, nil
 }
@@ -774,6 +778,8 @@ func displayAuthor(a Author) string {
 		runtime += ", working for " + displayPerson(a.WorkingFor)
 	}
 	switch a.Kind {
+	case AuthorSystem:
+		return a.Address + " (a script)"
 	case AuthorSeat:
 		return fmt.Sprintf("%s (%s, %s)", a.Address, runtime, a.Session)
 	case AuthorSession:

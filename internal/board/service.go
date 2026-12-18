@@ -222,12 +222,35 @@ var (
 	boardName  = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{0,63}$`)
 	personName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
 	seatForm   = regexp.MustCompile(`^[a-z0-9-]+\.[a-z0-9-]+$`)
+	systemForm = regexp.MustCompile(`^system/[a-z0-9][a-z0-9-]{0,47}$`)
 )
+
+// SystemAdapter is the fabric adapter a system/<name> producer binds its
+// address to.
+func SystemAdapter(address string) string {
+	return "system-" + strings.TrimPrefix(address, "system/")
+}
 
 // author resolves who the actor is, checked against the fabric: a person on
 // this site, a bound session, or a session posting as a seat it holds.
 func (s *Service) author(ctx context.Context, actor Actor) (Author, error) {
-	actor.SessionAddress, actor.AsSeat, actor.Person = strings.TrimSpace(actor.SessionAddress), strings.TrimSpace(actor.AsSeat), strings.TrimSpace(actor.Person)
+	actor.SessionAddress, actor.AsSeat, actor.Person, actor.System = strings.TrimSpace(actor.SessionAddress), strings.TrimSpace(actor.AsSeat), strings.TrimSpace(actor.Person), strings.TrimSpace(actor.System)
+	if actor.System != "" {
+		if actor.SessionAddress != "" || actor.AsSeat != "" || actor.Person != "" {
+			return Author{}, refuse(CodeInvalid, "a system producer writes outside any session; give system alone")
+		}
+		if !systemForm.MatchString(actor.System) {
+			return Author{}, refuse(CodeInvalid, "system must be system/<name>, lowercase letters, digits and dashes")
+		}
+		adapter, bound, err := s.dir.Session(ctx, actor.System)
+		if err != nil {
+			return Author{}, &Error{Code: CodeDirectoryUnreached, Err: err}
+		}
+		if !bound || adapter != SystemAdapter(actor.System) {
+			return Author{}, refuse(CodeSessionUnbound, "%s is not bound to %s in the fabric (crew-system binds it)", actor.System, SystemAdapter(actor.System))
+		}
+		return Author{Kind: AuthorSystem, Address: actor.System, Adapter: adapter, Site: s.cfg.Site}, nil
+	}
 	if actor.Person != "" {
 		if actor.SessionAddress != "" || actor.AsSeat != "" {
 			return Author{}, refuse(CodeInvalid, "a person writes outside any session; give person or session_address, not both")
@@ -462,7 +485,7 @@ func (s *Service) OpenThread(ctx context.Context, request OpenThreadRequest) (Po
 			return PostResult{}, nil, err
 		}
 		changes = append(changes, notices...)
-		if !request.NoSubscribe {
+		if !request.NoSubscribe && author.Kind != AuthorSystem {
 			changes = append(changes, Change{Subscribe: &Subscription{Participant: author.Participant(), Thread: thread.ID, CreatedAt: now}})
 		}
 		return PostResult{Thread: thread, Post: post, Warnings: warnings}, changes, nil

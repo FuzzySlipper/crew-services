@@ -181,6 +181,8 @@ func agentName(a board.Author) string {
 	switch a.Kind {
 	case board.AuthorPerson:
 		return displayName(a.Address)
+	case board.AuthorSystem:
+		return a.Address + " · script"
 	case board.AuthorSeat:
 		return a.Address + " · " + runtimeName(a.Adapter) + withModel(a.Label) + withModel(a.Model)
 	case board.AuthorSession:

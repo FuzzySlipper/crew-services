@@ -174,6 +174,12 @@ func BoardMain(ctx context.Context, args []string, self string, stdin io.Reader,
 		fmt.Fprintf(stderr, "board %s: this is a %s session, so it cannot write or read as a person. Use `%s board %s ...`, which writes as this session (or as a seat it holds, with --as SEAT).\n", command, harness, driver, command)
 		return 2
 	}
+	return b.run()
+}
+
+// run runs the parsed board command.
+func (b boardCLI) run() int {
+	command := b.command
 	switch command {
 	case "boards":
 		return b.boards()
@@ -224,13 +230,15 @@ func BoardMain(ctx context.Context, args []string, self string, stdin io.Reader,
 	case "reindex":
 		return b.reindex()
 	}
-	fmt.Fprintf(stderr, "board: unknown command %q\n%s\n", command, boardUsage)
+	fmt.Fprintf(b.stderr, "board: unknown command %q\n%s\n", command, boardUsage)
 	return 2
 }
 
 type boardCLI struct {
-	ctx            context.Context
-	base, self     string
+	ctx        context.Context
+	base, self string
+	// system is set when crew-system writes as a script's producer.
+	system         string
 	command        string
 	args           boardArgs
 	stdin          io.Reader
@@ -261,6 +269,9 @@ func (b boardCLI) post(path string, body, target any) error {
 // actor is who this command writes as: the caller's session (as a seat with
 // --as), or the person named by --person outside a session.
 func (b boardCLI) actor() (board.Actor, error) {
+	if b.system != "" {
+		return board.Actor{System: b.system}, nil
+	}
 	if b.self == "" {
 		if driver, harness := agentDriver(); driver != "" {
 			return board.Actor{}, fmt.Errorf("this is a %s session: use `%s board %s ...`, which writes as this session (or as a seat it holds, with --as SEAT)", harness, driver, b.command)
@@ -839,6 +850,8 @@ func (b boardCLI) printPost(p board.Post) {
 // a session with its harness, or a person.
 func AuthorName(a board.Author) string {
 	switch a.Kind {
+	case board.AuthorSystem:
+		return a.Address + " (a script)"
 	case board.AuthorSeat:
 		return fmt.Sprintf("%s (%s, %s)", a.Address, runtimeAndModel(a), a.Session)
 	case board.AuthorSession:

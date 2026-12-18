@@ -137,6 +137,10 @@ const (
 	AuthorSeat    = "seat"
 	AuthorSession = "session"
 	AuthorPerson  = "person"
+	// AuthorSystem is a script or service writing as its own producer,
+	// system/<name>, outside any session. It is never notified and never
+	// follows a thread: nothing reads mail sent to it.
+	AuthorSystem = "system"
 )
 
 // Author is who wrote a post: a seat (with the session holding it), a
@@ -239,6 +243,10 @@ type Actor struct {
 	SessionAddress string `json:"session_address,omitempty"`
 	AsSeat         string `json:"as_seat,omitempty"`
 	Person         string `json:"person,omitempty"`
+	// System is a producer address, system/<name>, for a script outside any
+	// session. It must be bound in the fabric to the adapter system-<name>,
+	// which crew-system does before it writes.
+	System string `json:"system,omitempty"`
 	// Model is the model the session's driver reports it is using. It is
 	// recorded on what the session writes and checked against nothing.
 	Model string `json:"model,omitempty"`

@@ -171,7 +171,10 @@ gate.
 ### Deploying crew-services
 
 Deploy the installed crew binaries with `scripts/deploy-crew-services.sh`
-from an up-to-date checkout (it does not pull). It builds `crew-messaging`,
+from an up-to-date checkout (it does not pull). `crew-system`, the sender
+scripts use outside any session, is a plain command with no unit: install it
+with `go build -o ~/.local/bin/crew-system ./cmd/crew-system`. The script
+builds `crew-messaging`,
 `crew-codex`, `crew-dsh` and `crew-review` (or only the commands named as
 arguments), keeps each old binary as `~/.local/bin/<name>.prev`, installs the
 crew-review drop-in, runs `daemon-reload` and restarts the enabled units in

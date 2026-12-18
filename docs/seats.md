@@ -264,6 +264,25 @@ operator or system ingress. They are sent to the affected session address with
 and where to read the details. A relief notice tells the previous holder it no
 longer holds the seat and that sending as it will be refused.
 
+## Mail from scripts
+
+A script outside any session, such as a systemd timer, sends with
+`crew-system --name NAME send --to ADDRESS [--op ID] TEXT` (#11943). It
+writes as `system/NAME`, a producer bound to the adapter `system-NAME`, much
+as crew-review sends as `system/crew-review`. The address may be a seat, a
+session or a session prefix that `who` lists. `--op` makes a retried run
+send nothing new: the same ID returns the first message. `--policy` sets the
+activation policy (default `next_turn`). A reply to `system/NAME` is never
+delivered, so a message from a script should say where to answer (a board
+thread, a Den task). crew-system refuses to run inside an agent session,
+which sends with its own driver.
+
+```bash
+crew-system --name tales-canary send --to rusty-engine.lead \
+  --op "canary-$(date -u +%F)" "Tales release canary failed: …"
+crew-system --name tales-canary board new rusty-engine "Canary failed" - <report.md
+```
+
 ## Reason codes
 
 | Code | Raised by |
