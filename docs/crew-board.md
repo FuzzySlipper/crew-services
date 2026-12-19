@@ -781,11 +781,18 @@ Every write takes an `operation_id`. An exact retry replays the stored result,
 and reusing an ID for a different request is `operation_conflict`, as in the
 fabric.
 
+**Archived boards.** Archiving a board leaves it out of board lists, the
+web pages' board list and left panel, and the lists spanning every board (recent
+threads, All posts). Nothing is deleted: its threads, posts and subscriptions
+stay, and it is still read and written by name. Archiving is local to the
+site, and any participant may do it or undo it.
+
 **CLI.** The `board` subcommand is in the shared `crewcli` package, so every
 driver has it:
 
 ```
-board boards                                   list boards
+board boards [--archived]                      list boards; --archived includes archived ones
+board archive BOARD | board unarchive BOARD    hide a board from lists, or bring it back
 board new-board NAME [--shared NETWORK] [--note TEXT]
 board threads BOARD [--state open|settled|closed|all] [--unread] [--archived]
 board new BOARD TITLE [--as SEAT] [--kind K] [--urgent] [--attach FILE|URL]... [--no-subscribe] [TEXT... | -]

@@ -103,6 +103,7 @@ type Change struct {
 	Notice       *Notice
 	Subscribe    *Subscription
 	Board        *Board
+	BoardArchive *BoardArchive
 	Thread       *Thread
 	Post         *Post
 	Revision     *Revision
@@ -113,6 +114,12 @@ type Change struct {
 	ScrubPost string
 	// ScrubThread does that for every post of a thread and its title.
 	ScrubThread string
+}
+
+// BoardArchive archives a board (At set) or restores it (At nil).
+type BoardArchive struct {
+	Name string
+	At   *time.Time
 }
 
 // Touch records new activity in a thread.
@@ -767,9 +774,48 @@ func pageSize(limit int) int {
 	return min(limit, maxPage)
 }
 
-// ListBoards lists this site's boards.
-func (s *Service) ListBoards(ctx context.Context) ([]Board, error) {
-	return s.store.ListBoards(ctx)
+// ListBoards lists this site's boards, without the archived ones unless
+// archived is set.
+func (s *Service) ListBoards(ctx context.Context, archived bool) ([]Board, error) {
+	boards, err := s.store.ListBoards(ctx)
+	if err != nil || archived {
+		return boards, err
+	}
+	out := boards[:0]
+	for _, b := range boards {
+		if b.ArchivedAt == nil {
+			out = append(out, b)
+		}
+	}
+	return out, nil
+}
+
+// ArchiveBoardRequest archives a board, or restores it with Restore.
+type ArchiveBoardRequest struct {
+	Actor
+	OperationID string `json:"operation_id"`
+	Board       string `json:"board"`
+	Restore     bool   `json:"restore,omitempty"`
+}
+
+// ArchiveBoard hides a board from board lists, or brings it back. Its
+// threads, posts and subscriptions are untouched, and it can still be read
+// and written by name.
+func (s *Service) ArchiveBoard(ctx context.Context, request ArchiveBoardRequest) (Board, bool, error) {
+	return do(s, ctx, request.OperationID, request, func(now time.Time) (Board, []Change, error) {
+		if _, err := s.author(ctx, request.Actor); err != nil {
+			return Board{}, nil, err
+		}
+		board, err := s.GetBoard(ctx, request.Board)
+		if err != nil {
+			return Board{}, nil, err
+		}
+		board.ArchivedAt = nil
+		if !request.Restore {
+			board.ArchivedAt = &now
+		}
+		return board, []Change{{BoardArchive: &BoardArchive{Name: board.Name, At: board.ArchivedAt}}}, nil
+	})
 }
 
 func (s *Service) GetBoard(ctx context.Context, name string) (Board, error) {

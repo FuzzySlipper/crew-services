@@ -50,11 +50,15 @@ func NewHandler(svc *board.Service, opts ...Option) http.Handler {
 		writeJSON(w, http.StatusOK, map[string]any{"site": svc.Site(), "people": svc.People()})
 	})
 	mux.HandleFunc("GET /v1/boards", func(w http.ResponseWriter, r *http.Request) {
-		boards, err := svc.ListBoards(r.Context())
+		boards, err := svc.ListBoards(r.Context(), r.URL.Query().Get("archived") == "true")
 		reply(w, map[string]any{"boards": boards}, err)
 	})
 	mux.HandleFunc("POST /v1/boards", write(func(ctx context.Context, request board.CreateBoardRequest, _ *http.Request) (any, bool, error) {
 		return svc.CreateBoard(ctx, request)
+	}))
+	mux.HandleFunc("POST /v1/boards/{board}/archive", write(func(ctx context.Context, request board.ArchiveBoardRequest, r *http.Request) (any, bool, error) {
+		request.Board = r.PathValue("board")
+		return svc.ArchiveBoard(ctx, request)
 	}))
 	mux.HandleFunc("GET /v1/boards/{board}", func(w http.ResponseWriter, r *http.Request) {
 		value, err := svc.GetBoard(r.Context(), r.PathValue("board"))

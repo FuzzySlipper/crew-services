@@ -21,6 +21,9 @@ type Board struct {
 	// Network is the network the board is shared on, fixed when it is made;
 	// "" for a board of this site only.
 	Network string `json:"network,omitempty"`
+	// ArchivedAt is when the board was archived on this site; archived
+	// boards keep everything and are left out of board lists.
+	ArchivedAt *time.Time `json:"archived_at,omitempty"`
 }
 
 // Thread states.

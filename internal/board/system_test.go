@@ -88,3 +88,55 @@ func TestASystemProducerSendsOnceToASeat(t *testing.T) {
 		t.Fatalf("deliveries = %+v", deliveries)
 	}
 }
+
+// An archived board leaves board lists and the lists spanning every board,
+// and keeps its threads, which can still be read and written by name.
+func TestArchivedBoardsLeaveTheListsButKeepTheirThreads(t *testing.T) {
+	w := newWorld(t)
+	w.newBoard("rusty-engine")
+	w.newBoard("puppet-studio")
+	post := w.thread(board.Actor{SessionAddress: w.a}, "Engine thread", "body")
+	if _, _, err := w.svc.OpenThread(w.ctx, board.OpenThreadRequest{Actor: board.Actor{SessionAddress: w.a}, OperationID: w.op(), Board: "puppet-studio", Title: "Puppet thread", Body: "body"}); err != nil {
+		t.Fatal(err)
+	}
+	archive := func(restore bool) board.Board {
+		t.Helper()
+		b, _, err := w.svc.ArchiveBoard(w.ctx, board.ArchiveBoardRequest{Actor: board.Actor{Person: "patch"}, OperationID: w.op(), Board: "puppet-studio", Restore: restore})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	names := func(archived bool) []string {
+		boards, err := w.svc.ListBoards(w.ctx, archived)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, b := range boards {
+			out = append(out, b.Name)
+		}
+		return out
+	}
+	if b := archive(false); b.ArchivedAt == nil {
+		t.Fatalf("archive returned %+v", b)
+	}
+	if got := names(false); len(got) != 1 || got[0] != "rusty-engine" {
+		t.Fatalf("board list = %v", got)
+	}
+	if got := names(true); len(got) != 2 {
+		t.Fatalf("board list with archived = %v", got)
+	}
+	if recent, _ := w.svc.RecentThreads(w.ctx, 10); len(recent) != 1 || recent[0].ID != post.Thread.ID {
+		t.Fatalf("recent threads = %+v", recent)
+	}
+	if page, err := w.svc.ListThreads(w.ctx, "puppet-studio", "", 10, nil, false); err != nil || len(page.Threads) != 1 {
+		t.Fatalf("the archived board's threads = %+v, %v", page, err)
+	}
+	if b := archive(true); b.ArchivedAt != nil {
+		t.Fatalf("restore returned %+v", b)
+	}
+	if got := names(false); len(got) != 2 {
+		t.Fatalf("board list after restore = %v", got)
+	}
+}

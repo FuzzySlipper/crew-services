@@ -46,7 +46,13 @@ var migration009 string
 //go:embed migrations/010_revision_model.sql
 var migration010 string
 
-var migrations = []string{migration001, migration002, migration003, migration004, migration005, migration006, migration007, migration008, migration009, migration010}
+//go:embed migrations/011_recent_posts.sql
+var migration011 string
+
+//go:embed migrations/012_board_archive.sql
+var migration012 string
+
+var migrations = []string{migration001, migration002, migration003, migration004, migration005, migration006, migration007, migration008, migration009, migration010, migration011, migration012}
 
 // Store is crew-board's records in one SQLite file.
 type Store struct {
@@ -156,6 +162,12 @@ func apply(ctx context.Context, tx *sql.Tx, c board.Change) error {
 	case c.Board != nil:
 		b := c.Board
 		_, err = tx.ExecContext(ctx, `INSERT INTO boards (name, site, description, created_at, created_by, network) VALUES (?, ?, ?, ?, ?, ?)`, b.Name, b.Site, b.Description, stamp(b.CreatedAt), encode(b.CreatedBy), b.Network)
+	case c.BoardArchive != nil:
+		at := ""
+		if c.BoardArchive.At != nil {
+			at = stamp(*c.BoardArchive.At)
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE boards SET archived_at = ? WHERE name = ?`, at, c.BoardArchive.Name)
 	case c.Outbox != nil:
 		o := c.Outbox
 		if _, err = tx.ExecContext(ctx, `INSERT INTO sync_outbox (network, path, content, post_id, created_at) VALUES (?, ?, ?, ?, ?)`, o.Network, o.Path, o.Content, o.PostID, stamp(time.Now())); err == nil && o.PostID != "" && strings.Contains(o.Path, "/posts/") {
@@ -309,13 +321,21 @@ func nonNil(m []board.Mention) []board.Mention {
 	return m
 }
 
-const boardColumns = `b.name, b.site, b.description, b.created_at, b.created_by, (SELECT COUNT(*) FROM threads t WHERE t.board = b.name AND t.purged = 0), b.network`
+// archivedBoards is the archived boards' names, which lists spanning every
+// board leave out.
+const archivedBoards = `(SELECT name FROM boards WHERE archived_at != '')`
+
+const boardColumns = `b.name, b.site, b.description, b.created_at, b.created_by, (SELECT COUNT(*) FROM threads t WHERE t.board = b.name AND t.purged = 0), b.network, b.archived_at`
 
 func scanBoard(row interface{ Scan(...any) error }) (board.Board, error) {
 	var b board.Board
-	var created, by string
-	if err := row.Scan(&b.Name, &b.Site, &b.Description, &created, &by, &b.Threads, &b.Network); err != nil {
+	var created, by, archived string
+	if err := row.Scan(&b.Name, &b.Site, &b.Description, &created, &by, &b.Threads, &b.Network, &archived); err != nil {
 		return board.Board{}, err
+	}
+	if archived != "" {
+		at := parseStamp(archived)
+		b.ArchivedAt = &at
 	}
 	b.CreatedAt = parseStamp(created)
 	_ = json.Unmarshal([]byte(by), &b.CreatedBy)
@@ -381,7 +401,7 @@ func (s *Store) GetThread(ctx context.Context, id string) (board.Thread, error) 
 
 func (s *Store) ListThreads(ctx context.Context, name string, after board.ThreadCursor, limit int, filter board.ThreadFilter) ([]board.Thread, error) {
 	// An empty board name lists every board's threads.
-	query := `SELECT ` + threadColumns + ` FROM threads t WHERE (? = '' OR t.board = ?) AND t.purged = 0`
+	query := `SELECT ` + threadColumns + ` FROM threads t WHERE ((? = '' AND t.board NOT IN ` + archivedBoards + `) OR t.board = ?) AND t.purged = 0`
 	args := []any{name, name}
 	if len(filter.States) > 0 {
 		query += ` AND t.state IN (` + strings.TrimSuffix(strings.Repeat("?, ", len(filter.States)), ", ") + `)`
@@ -764,7 +784,7 @@ func (s *Store) KindPosts(ctx context.Context, name, kind, beforeID string, limi
 
 func (s *Store) RecentPosts(ctx context.Context, beforeID string, limit int) ([]board.Post, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+postColumns+postFrom+` JOIN threads t ON t.id = p.thread_id
-		WHERE t.purged = 0 AND p.state = 'visible' AND (? = '' OR `+postKey+` < (SELECT `+keyOf+` FROM posts WHERE id = ?)) ORDER BY p.created_at DESC, p.id DESC LIMIT ?`, beforeID, beforeID, limit)
+		WHERE t.purged = 0 AND t.board NOT IN `+archivedBoards+` AND p.state = 'visible' AND (? = '' OR `+postKey+` < (SELECT `+keyOf+` FROM posts WHERE id = ?)) ORDER BY p.created_at DESC, p.id DESC LIMIT ?`, beforeID, beforeID, limit)
 	if err != nil {
 		return nil, err
 	}

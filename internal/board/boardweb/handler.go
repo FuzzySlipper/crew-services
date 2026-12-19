@@ -289,7 +289,7 @@ const navThreads = 60
 // nav builds the left panel for person, with boardName's threads listed and
 // thread marked as the one open. A failure leaves the panel out.
 func (h *Handler) nav(ctx context.Context, person, boardName, thread string) *navData {
-	boards, err := h.svc.ListBoards(ctx)
+	boards, err := h.svc.ListBoards(ctx, false)
 	if err != nil {
 		return nil
 	}
@@ -384,7 +384,7 @@ func (h *Handler) boards(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	boards, err := h.svc.ListBoards(r.Context())
+	boards, err := h.svc.ListBoards(r.Context(), false)
 	if err != nil {
 		h.fail(w, r, err)
 		return

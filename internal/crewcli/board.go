@@ -23,7 +23,8 @@ import (
 )
 
 const boardUsage = `usage: board COMMAND
-  board boards
+  board boards [--archived]                --archived lists archived boards too
+  board archive BOARD | board unarchive BOARD   hide a board from board lists, or bring it back
   board new-board NAME [--shared NETWORK] [--note DESCRIPTION]
   board networks                           shared networks: sync state and ignored files
   board reindex NETWORK                    (a person on this site) read a network's repo again
@@ -185,6 +186,8 @@ func (b boardCLI) run() int {
 		return b.boards()
 	case "new-board":
 		return b.newBoard()
+	case "archive", "unarchive":
+		return b.archive(command == "unarchive")
 	case "threads":
 		return b.threads()
 	case "new":
@@ -376,7 +379,11 @@ func (b boardCLI) boards() int {
 	var out struct {
 		Boards []board.Board `json:"boards"`
 	}
-	if err := b.get("/v1/boards", &out); err != nil {
+	path := "/v1/boards"
+	if b.args.archived {
+		path += "?archived=true"
+	}
+	if err := b.get(path, &out); err != nil {
 		return b.fail(err)
 	}
 	if b.args.json {
@@ -389,7 +396,11 @@ func (b boardCLI) boards() int {
 	tw := tabwriter.NewWriter(b.stdout, 0, 2, 2, ' ', 0)
 	fmt.Fprintln(tw, "BOARD\tTHREADS\tDESCRIPTION")
 	for _, x := range out.Boards {
-		fmt.Fprintf(tw, "%s\t%d\t%s\n", x.Name, x.Threads, firstLine(x.Description))
+		name := x.Name
+		if x.ArchivedAt != nil {
+			name += " (archived)"
+		}
+		fmt.Fprintf(tw, "%s\t%d\t%s\n", name, x.Threads, firstLine(x.Description))
 	}
 	_ = tw.Flush()
 	return 0
@@ -411,6 +422,26 @@ func (b boardCLI) newBoard() int {
 		fmt.Fprintf(b.stdout, "made board %s, shared on network %s.\n", out.Name, out.Network)
 	} else {
 		fmt.Fprintf(b.stdout, "made board %s.\n", out.Name)
+	}
+	return 0
+}
+
+func (b boardCLI) archive(restore bool) int {
+	if !b.need(1, "a board") {
+		return 2
+	}
+	actor, err := b.actor()
+	if err != nil {
+		return b.fail(err)
+	}
+	var out board.Board
+	if err := b.post("/v1/boards/"+url.PathEscape(b.args.words[0])+"/archive", board.ArchiveBoardRequest{Actor: actor, OperationID: b.args.op, Restore: restore}, &out); err != nil {
+		return b.fail(err)
+	}
+	if out.ArchivedAt != nil {
+		fmt.Fprintf(b.stdout, "archived board %s: it is left out of board lists and keeps its threads; `board unarchive %s` brings it back.\n", out.Name, out.Name)
+	} else {
+		fmt.Fprintf(b.stdout, "board %s is back in board lists.\n", out.Name)
 	}
 	return 0
 }
