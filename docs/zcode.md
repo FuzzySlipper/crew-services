@@ -34,7 +34,7 @@ sessions:
 
 ## How the driver works
 
-It is the dshdriver's delivery machinery over a spool, as for Hermes, with a
+It is the dshdriver's delivery machinery over a spool (package `internal/hookspool`, which crew-codex's hooks mode shares, see [codex-desktop.md](codex-desktop.md)), as for Hermes, with a
 ZCode session where a DSH session would be (adapter `crew-zcode`, runtime
 `zcode`, control API `127.0.0.1:8799`).
 

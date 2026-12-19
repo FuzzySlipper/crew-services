@@ -4,6 +4,15 @@
 //
 //	crew-codex serve [flags]     run the driver (alone, the command prints usage)
 //	crew-codex hook EVENT        run as a Codex hook (session-start, fill-notify)
+//
+// Where Codex has no shared daemon (Codex Desktop on Windows), crew-codex runs
+// in hooks mode instead: each thread's own Codex hooks hand its mail in
+// (internal/codexadapter/spool.go, docs/codex-desktop.md).
+//
+//	crew-codex serve-spool [flags]   run the hooks-mode driver
+//	crew-codex hook spool EVENT      run as a hooks-mode hook (session-start, prompt, post-tool, stop)
+//	crew-codex install-spool [--remove] [--hooks FILE]
+//	                                 add (or remove) the hooks-mode hooks in ~/.codex/hooks.json
 //	crew-codex send [--policy P] [--as SEAT] --to ADDRESS TEXT...
 //	                             send a crew message from this Codex thread
 //	crew-codex who               list Claude and Codex sessions with crew addresses
@@ -15,18 +24,22 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
 	"crew-services/internal/codexadapter"
 	"crew-services/internal/crewcli"
 	"crew-services/internal/fabricclient"
+	"crew-services/internal/hookspool"
 )
 
 const defaultDriverURL = "http://127.0.0.1:8788"
@@ -39,9 +52,30 @@ const usage = `usage:
   crew-codex board COMMAND      read and write crew-board threads
   crew-codex hook EVENT         run as a Codex hook
   crew-codex serve [flags]      run the driver, which a user unit already does
+
+hooks mode, for a Codex with no shared daemon (Codex Desktop on Windows):
+  crew-codex serve-spool [-fabric-url URL] [-poll-interval D] [-keep D]
+  crew-codex install-spool [--remove] [--hooks FILE]
+  crew-codex hook spool EVENT
 `
 
 func main() {
+	crewcli.LoadEnvDefaults()
+	if len(os.Args) > 2 && os.Args[1] == "hook" && os.Args[2] == "spool" {
+		spoolHook(os.Args[3:])
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "serve-spool" {
+		crewcli.SetDefault("CREW_FABRIC_URL", "http://127.0.0.1:8787")
+		if err := hookspool.Serve(hookspool.ServeOptions{Command: "crew-codex", Runtime: "codex", RuntimeName: "Codex Desktop", AdapterID: spoolAdapter(), DriverURL: driverURL(), StateDir: spoolDir(), FabricURL: os.Getenv("CREW_FABRIC_URL")}, os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "crew-codex:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "install-spool" {
+		os.Exit(installSpool(os.Args[2:]))
+	}
 	if len(os.Args) > 1 && os.Args[1] == "hook" {
 		// A hook must never break the thread: always exit 0.
 		hook(os.Args[2:])
@@ -75,6 +109,77 @@ func hook(args []string) {
 	if out := codexadapter.RunHook(context.Background(), driverURL(), args[0], in); len(out) > 0 {
 		_, _ = os.Stdout.Write(out)
 	}
+}
+
+// spoolDir is the hooks mode's spool, shared by the driver and the hooks.
+func spoolDir() string {
+	if dir := os.Getenv("CREW_CODEX_STATE"); dir != "" {
+		return dir
+	}
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".crew-codex")
+}
+
+// spoolAdapter is the hooks-mode driver's fabric adapter. It starts with
+// "crew-codex-" so posts name the runtime Codex, and differs from the daemon
+// driver's so both can run against one fabric.
+func spoolAdapter() string {
+	if id := strings.TrimSpace(os.Getenv("CREW_CODEX_ADAPTER")); id != "" {
+		return id
+	}
+	return "crew-codex-hooks"
+}
+
+func spoolHook(args []string) {
+	if len(args) != 1 {
+		return
+	}
+	data, err := io.ReadAll(io.LimitReader(os.Stdin, 4<<20))
+	if err != nil {
+		return
+	}
+	var in hookspool.HookInput
+	if json.Unmarshal(data, &in) != nil {
+		return
+	}
+	if in.SessionID == "" {
+		in.SessionID = os.Getenv("CODEX_THREAD_ID")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	h := hookspool.Hooks{Dir: spoolDir(), DriverURL: driverURL(), FabricURL: os.Getenv("CREW_FABRIC_URL"), Client: &http.Client{Timeout: 3 * time.Second}, Intro: codexadapter.SpoolContext}
+	if out := h.Run(ctx, args[0], in); len(out) > 0 {
+		_, _ = os.Stdout.Write(out)
+	}
+}
+
+func installSpool(args []string) int {
+	home, _ := os.UserHomeDir()
+	codexHome := os.Getenv("CODEX_HOME")
+	if codexHome == "" {
+		codexHome = filepath.Join(home, ".codex")
+	}
+	flags := flag.NewFlagSet("crew-codex install-spool", flag.ContinueOnError)
+	file := flags.String("hooks", filepath.Join(codexHome, "hooks.json"), "Codex's hooks file")
+	remove := flags.Bool("remove", false, "take crew-codex's hooks out instead")
+	if err := flags.Parse(args); err != nil {
+		return 2
+	}
+	command, err := os.Executable()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "install-spool:", err)
+		return 1
+	}
+	if err := codexadapter.InstallSpoolHooks(*file, command, *remove); err != nil {
+		fmt.Fprintln(os.Stderr, "install-spool:", err)
+		return 1
+	}
+	if *remove {
+		fmt.Println("removed crew-codex's hooks from", *file)
+	} else {
+		fmt.Println("added crew-codex's hooks-mode hooks to", *file, "(running", command+"). Codex holds new hooks back until a person reviews them in Codex; new threads pick them up after that.")
+	}
+	return 0
 }
 
 func driverURL() string {

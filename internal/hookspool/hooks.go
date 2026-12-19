@@ -1,4 +1,4 @@
-package zcodedriver
+package hookspool
 
 import (
 	"context"
@@ -12,8 +12,7 @@ import (
 	"crew-services/internal/crewcli"
 )
 
-// HookInput is what ZCode gives a hook on stdin (its Claude Code compatible
-// form).
+// HookInput is what a runtime gives a hook on stdin, in Claude Code's form.
 type HookInput struct {
 	SessionID      string `json:"session_id"`
 	HookEventName  string `json:"hook_event_name"`
@@ -24,14 +23,20 @@ type HookInput struct {
 	StopHookActive bool   `json:"stop_hook_active"`
 }
 
-// Hooks runs crew-zcode's ZCode hooks.
+// HTTPClient is the hook's loopback client (an *http.Client).
+type HTTPClient = *http.Client
+
+// Hooks runs a driver's hooks.
 type Hooks struct {
 	// Dir is the driver's directory, DriverURL its loopback API and
 	// FabricURL the fabric (for the seats a session holds).
 	Dir, DriverURL, FabricURL string
 	Now                       func() time.Time
 	// Client makes the hook's loopback calls; it carries the hook's budget.
-	Client *http.Client
+	Client HTTPClient
+	// Intro is the session's crew introduction from its address, the seats
+	// it holds and the person it works for.
+	Intro func(address string, seats []string, person string) string
 }
 
 // Run answers one hook event: "session-start", "prompt", "post-tool" or
@@ -46,7 +51,7 @@ func (h Hooks) Run(ctx context.Context, event string, in HookInput) []byte {
 		h.record(in)
 		return output("SessionStart", h.intro(ctx, in.SessionID))
 	case "prompt":
-		_, known := (&ZCode{Dir: h.Dir}).Session(in.SessionID)
+		_, known := (&Spool{Dir: h.Dir}).Session(in.SessionID)
 		h.record(in)
 		var parts []string
 		if !known {
@@ -57,20 +62,20 @@ func (h Hooks) Run(ctx context.Context, event string, in HookInput) []byte {
 		parts = append(parts, texts(Take(h.Dir, in.SessionID, KindNextTurn, KindNextStep, KindNoWake))...)
 		return output("UserPromptSubmit", join(parts))
 	case "post-tool":
-		if _, known := (&ZCode{Dir: h.Dir}).Session(in.SessionID); !known {
+		if _, known := (&Spool{Dir: h.Dir}).Session(in.SessionID); !known {
 			return nil
 		}
 		return output("PostToolUse", join(texts(Take(h.Dir, in.SessionID, KindNextStep, KindNoWake))))
 	case "stop":
-		if _, known := (&ZCode{Dir: h.Dir}).Session(in.SessionID); !known {
+		if _, known := (&Spool{Dir: h.Dir}).Session(in.SessionID); !known {
 			return nil
 		}
 		text := join(texts(Take(h.Dir, in.SessionID, KindNextTurn, KindNextStep)))
 		if text == "" {
 			return nil
 		}
-		// ZCode continues after a Stop hook that blocks, with the reason
-		// added to the conversation.
+		// The runtime continues after a Stop hook that blocks, with the
+		// reason added to the conversation.
 		data, _ := json.Marshal(map[string]string{"decision": "block", "reason": text})
 		return data
 	}
@@ -97,13 +102,18 @@ func (h Hooks) intro(ctx context.Context, session string) string {
 	if h.FabricURL != "" {
 		seats = crewcli.SeatsByHolder(ctx, h.FabricURL)[address]
 	}
-	return SessionContext(address, seats, crewcli.PersonFor(session))
+	if h.Intro == nil {
+		return ""
+	}
+	return h.Intro(address, seats, crewcli.PersonFor(session))
 }
 
-// SessionContext is a ZCode session's crew introduction.
-func SessionContext(address string, seats []string, person string) string {
-	text := fmt.Sprintf("Your crew messaging address is %s. Crew services (for example crew-review, when a review check gate fails) send messages to this session there; pass it as notify_address where a tool accepts one. Send crew messages and list sessions with `crew-zcode send` and `crew-zcode who`. Crew messages reach this session through its hooks: at its next prompt, between tool calls while it works, or right after a turn ends; nothing can start a turn in an idle ZCode session.", address)
-	return text + crewcli.BoardContext("crew-zcode") + crewcli.SeatContext("crew-zcode", seats) + crewcli.PersonContext(person)
+// SessionContext is the crew introduction of a session whose mail arrives
+// through hooks: command is its driver command ("crew-zcode") and runtime the
+// runtime's name ("ZCode").
+func SessionContext(command, runtime, address string, seats []string, person string) string {
+	text := fmt.Sprintf("Your crew messaging address is %s. Crew services (for example crew-review, when a review check gate fails) send messages to this session there; pass it as notify_address where a tool accepts one. Send crew messages and list sessions with `%s send` and `%s who`. Crew messages reach this session through its hooks: at its next prompt, between tool calls while it works, or right after a turn ends; nothing can start a turn in an idle %s session.", address, command, command, runtime)
+	return text + crewcli.BoardContext(command) + crewcli.SeatContext(command, seats) + crewcli.PersonContext(person)
 }
 
 func (h Hooks) address(ctx context.Context, session string) string {

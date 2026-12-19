@@ -11,7 +11,7 @@ den-agents, through a forward-only SSH tunnel. Access for maintenance is
 | DSH (Lore's own, `C:\dev\DSH`) | yes, adapter `crew-dsh-den-lore` | below |
 | DSH (Marinara's, `C:\dev\Marinara-DSH`) | no | Marinara's engine; left alone |
 | ZCode (desktop app and CLI) | yes, adapter `crew-zcode` | see [zcode.md](zcode.md) |
-| Codex desktop app | no | its shared-daemon mode is off on Windows |
+| Codex desktop app | yes, adapter `crew-codex-den-lore`, hooks mode | see [codex-desktop.md](codex-desktop.md); Lore approves the hooks in Codex once |
 
 ## Scheduled tasks (`\crew\`, run as `lore` at startup, S4U, no window)
 
@@ -22,12 +22,13 @@ den-agents, through a forward-only SSH tunnel. Access for maintenance is
 | `crew dsh host` | `C:\dev\DSH\host.ps1`: `dsh web` on 127.0.0.1:3081 | `C:\dev\DSH\run\host.log` (holds the launch token) |
 | `crew-dsh` | `~\.crew-services\crew-dsh.ps1` (`-dsh-log` reads the token from host.log) | `~\.crew-services\logs\crew-dsh.log` |
 | `crew-zcode` | `~\.crew-services\crew-zcode.ps1` | `~\.crew-services\logs\crew-zcode.log` |
+| `crew-codex` | `~\.crew-services\crew-codex.ps1` (`serve-spool`) | `~\.crew-services\logs\crew-codex.log` |
 
 Each script restarts its process in a loop. The sources are in
 `scripts/hermes-windows/`, `scripts/windows-dsh/` and `scripts/zcode-windows/`.
 `~\.config\crew\env` names the tunnel's ends (`CREW_FABRIC_URL`,
 `CREW_BOARD_URL`) for drivers that read it, and `CREW_DRIVER_URLS` (User)
-lists `dsh`, `hermes` and `zcode`.
+lists `dsh`, `hermes`, `zcode` and `codex`.
 
 ## Lore's DSH
 

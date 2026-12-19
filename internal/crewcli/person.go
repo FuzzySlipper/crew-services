@@ -115,3 +115,29 @@ func firstOf(values ...string) string {
 	}
 	return ""
 }
+
+// LoadEnvDefaults reads ~/.config/crew/env, KEY=VALUE lines, for variables
+// not already set: a runtime's hooks and shells inherit only the runtime's
+// environment (ZCode, Codex Desktop on Windows).
+func LoadEnvDefaults() {
+	data, err := os.ReadFile(filepath.Join(personHome(), ".config", "crew", "env"))
+	if err != nil {
+		return
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if name, value, ok := strings.Cut(line, "="); ok {
+			SetDefault(strings.TrimSpace(name), strings.Trim(strings.TrimSpace(value), `"'`))
+		}
+	}
+}
+
+// SetDefault sets an environment variable that is not set yet.
+func SetDefault(name, value string) {
+	if os.Getenv(name) == "" {
+		_ = os.Setenv(name, value)
+	}
+}

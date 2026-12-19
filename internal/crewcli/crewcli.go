@@ -287,6 +287,14 @@ func Main(ctx context.Context, args []string, self, ownURL string, stdin io.Read
 	case "who":
 		return who(ctx, args[1:], self, stdout, stderr)
 	case "whoami":
+		if len(args) == 1 && self != "" {
+			// The session's crew address first, when its driver knows it.
+			if address := ownAddress(ctx, self); address != "" {
+				fmt.Fprintf(stdout, "this session is %s (native id %s)\n", address, self)
+			} else {
+				fmt.Fprintf(stdout, "this session (native id %s) has no crew address: its driver does not list it\n", self)
+			}
+		}
 		return whoami(args[1:], self, stdout, stderr)
 	case "send":
 		return send(ctx, args[1:], self, ownURL, stdin, stdout, stderr)
