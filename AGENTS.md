@@ -91,14 +91,15 @@ crosses the native runtime boundary. Keep accepted, native insertion, processed,
 read, and replied as separate facts. Never let inspection/replay/history cause
 claiming, waking, retrying, cancelling, or delivery.
 
-Treat waking, steering and interrupting as separate concepts. The sender picks
-an activation policy: `next_turn` (the default) never touches an active turn,
-`next_step` may put the message in front of an active turn at its next step
-boundary, and `no_wake` never starts a turn. Steering is only ever that
-sender-chosen, non-cancelling `next_step` delivery; nothing in the fabric
-cancels or interrupts a turn. Drivers post into each runtime's own inbox and
-own idle detection; they do not supervise runtime processes. The fabric owns
-the durable policy and pending delivery. See `docs/messaging-redesign.md`.
+Treat waking, steering and interrupting as separate concepts. Direct agent
+messages, including sends as a seat, default to `next_step` on every harness.
+This lets a busy recipient see the message at its next step boundary. Use
+`--policy next_turn` to wait until the current turn ends or `--policy no_wake`
+to avoid starting a turn. Automated producers choose their own policies.
+Nothing in the fabric cancels or interrupts a turn. Drivers post into each
+runtime's own inbox and detect idle sessions. They do not supervise runtime
+processes. The fabric owns the durable policy and pending delivery. See
+`docs/messaging-redesign.md`.
 
 This repository may be edited concurrently. Preserve unrelated work, inspect
 status before modifying files, do not reset/clean/revert others' changes, and do

@@ -34,7 +34,7 @@ import (
 const defaultDriverURL = "http://127.0.0.1:8792"
 
 const usage = `usage:
-  crew-claude send [--policy P] [--as SEAT] --to ADDRESS TEXT...
+  crew-claude ` + crewcli.SendUsage + `
   crew-claude who [--all]       list running and recent sessions; --all lists every one
   crew-claude whoami [--person NAME]
   crew-claude seat COMMAND      take, leave, relieve or read crew seats

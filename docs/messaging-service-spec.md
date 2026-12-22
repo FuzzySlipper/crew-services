@@ -72,11 +72,13 @@ sender and recipient address, v1 text body, `correlation_id`, optional
 sender/recipient binding-generation snapshots.
 
 The sender chooses one of three activation policies. None of them cancels or
-interrupts a turn.
+interrupts a turn. Agent commands and the drivers’ `POST /v1/send` default to
+`next_step`. The lower-level fabric API still uses `next_turn` if a producer
+omits `activation_policy`.
 
 | Policy | Target busy | Target idle | Target not running |
 | --- | --- | --- | --- |
-| `next_turn` (default) | delivered as the next turn | delivered as a new turn | woken in the background and delivered if the adapter advertises `wake_inactive`; otherwise queued until the session starts again |
+| `next_turn` (fabric fallback) | delivered as the next turn | delivered as a new turn | woken in the background and delivered if the adapter advertises `wake_inactive`; otherwise queued until the session starts again |
 | `next_step` | seen at the active turn's next step boundary | delivered as a new turn | woken in the background and delivered if the adapter advertises `wake_inactive`; otherwise queued until the session starts again |
 | `no_wake` | seen at the next step boundary | queued | queued, even if the adapter advertises `wake_inactive` |
 

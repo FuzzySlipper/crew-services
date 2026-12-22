@@ -302,7 +302,7 @@ func (d *Driver) Sessions() []crewcli.SessionInfo {
 }
 
 // Send submits a message from a registered session's own address. The policy
-// defaults to next_turn; operationID makes retries of one send idempotent.
+// defaults to next_step. The operation ID makes retries of one send idempotent.
 func (d *Driver) Send(ctx context.Context, request crewcli.SendRequest) (crewcli.SendResult, error) {
 	from, ok := d.Address(request.From)
 	if !ok {
@@ -311,7 +311,7 @@ func (d *Driver) Send(ctx context.Context, request crewcli.SendRequest) (crewcli
 	if request.To == "" || strings.TrimSpace(request.Body) == "" || request.OperationID == "" {
 		return crewcli.SendResult{}, errors.New("to, body and operation_id are required")
 	}
-	submitted, err := d.fabric.Submit(ctx, fabricclient.MessageRequest{ProducerID: d.cfg.AdapterID, LeaseToken: d.leaseToken(), OperationID: request.OperationID, SenderAddress: from, RecipientAddress: request.To, Body: request.Body, ActivationPolicy: request.Policy, TTL: "24h", AsSeat: request.AsSeat})
+	submitted, err := d.fabric.Submit(ctx, request.FabricMessage(d.cfg.AdapterID, d.leaseToken(), from))
 	if err != nil {
 		return crewcli.SendResult{}, err
 	}

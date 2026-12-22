@@ -5,6 +5,7 @@ package crewcli
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -42,6 +43,22 @@ type SendRequest struct {
 	// AsSeat sends as a seat the caller's session holds; the message's sender
 	// address is then the seat.
 	AsSeat string `json:"as_seat,omitempty"`
+}
+
+// Direct messages from agents can reach a busy recipient at its next step.
+// Automated producers choose their own policies outside this send path.
+func (r SendRequest) activationPolicy() string {
+	return cmp.Or(r.Policy, store.PolicyNextStep)
+}
+
+// FabricMessage builds the same envelope for every driver's POST /v1/send,
+// including requests from clients that left the policy out.
+func (r SendRequest) FabricMessage(producerID, leaseToken, from string) fabricclient.MessageRequest {
+	return fabricclient.MessageRequest{
+		ProducerID: producerID, LeaseToken: leaseToken, OperationID: r.OperationID,
+		SenderAddress: from, RecipientAddress: r.To, AsSeat: r.AsSeat,
+		Body: r.Body, ActivationPolicy: r.activationPolicy(), TTL: "24h",
+	}
 }
 
 type SendResult struct {
@@ -154,6 +171,8 @@ func Resolve(to string, sessions []SessionInfo) (string, error) {
 
 // Send asks the driver at url to send body from the caller's session.
 func Send(ctx context.Context, url string, request SendRequest) (SendResult, error) {
+	// Send the policy explicitly so a new CLI works with an older driver.
+	request.Policy = request.activationPolicy()
 	var result SendResult
 	err := call(ctx, http.MethodPost, url+"/v1/send", request, &result)
 	return result, err
@@ -273,12 +292,17 @@ func call(ctx context.Context, method, url string, body, target any) error {
 	return json.Unmarshal(data, target)
 }
 
+// SendUsage describes direct agent messages in each harness's help.
+const SendUsage = `send [--policy P] [--as SEAT] --to ADDRESS TEXT...
+      --policy next_step (default) steers a running turn at its next step.
+      --policy next_turn waits for it to end. --policy no_wake never starts one.`
+
 // Main runs the send and who subcommands shared by the drivers. self is the
 // caller's native session id from its runtime's environment ("" outside a
 // session); ownURL is the calling runtime's driver.
 func Main(ctx context.Context, args []string, self, ownURL string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: send [--policy next_turn|next_step|no_wake] [--as SEAT] --to ADDRESS TEXT... | who [--all] | whoami [--person NAME] | seat COMMAND | board COMMAND")
+		fmt.Fprintln(stderr, "usage: "+SendUsage+"\n  who [--all] | whoami [--person NAME] | seat COMMAND | board COMMAND")
 		return 2
 	}
 	driversFromEnv()
@@ -308,6 +332,10 @@ func Main(ctx context.Context, args []string, self, ownURL string, stdin io.Read
 }
 
 func send(ctx context.Context, args []string, self, ownURL string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
+		fmt.Fprintln(stdout, SendUsage)
+		return 0
+	}
 	var to, policy, op, as string
 	var text []string
 	for i := 0; i < len(args); i++ {

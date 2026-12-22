@@ -768,7 +768,7 @@ func TestSendFromASessionReachesAnotherSession(t *testing.T) {
 	if _, err := crewcli.Resolve("s/", sessions); err == nil {
 		t.Fatal("an ambiguous prefix resolved")
 	}
-	result, err := crewcli.Send(h.ctx, api.URL, crewcli.SendRequest{From: "alice", To: to, Body: "your turn", Policy: "next_step", OperationID: "a-1"})
+	result, err := crewcli.Send(h.ctx, api.URL, crewcli.SendRequest{From: "alice", To: to, Body: "your turn", OperationID: "a-1"})
 	if err != nil || result.From != alice {
 		t.Fatalf("send=%#v %v", result, err)
 	}
@@ -781,6 +781,19 @@ func TestSendFromASessionReachesAnotherSession(t *testing.T) {
 	sent := h.inbox.sent()
 	if len(sent) != 1 || sent[0].socket != bobSock || sent[0].priority != claudedriver.PriorityNext || !strings.Contains(sent[0].text, "Crew message from "+alice) {
 		t.Fatalf("delivered=%#v", sent)
+	}
+	// An explicit next_turn still waits for Bob even though the default steers.
+	if _, err := crewcli.Send(h.ctx, api.URL, crewcli.SendRequest{From: "alice", To: to, Body: "after this turn", Policy: "next_turn", OperationID: "a-2"}); err != nil {
+		t.Fatal(err)
+	}
+	h.driver.Pump(h.ctx)
+	if len(h.inbox.sent()) != 1 {
+		t.Fatal("next_turn reached a busy session")
+	}
+	h.driver.SetBusy("bob", false)
+	h.driver.Pump(h.ctx)
+	if got := h.inbox.sent(); len(got) != 2 || got[1].priority != claudedriver.PriorityLater || !strings.Contains(got[1].text, "after this turn") {
+		t.Fatalf("idle delivery=%#v", got)
 	}
 	if _, err := crewcli.Send(h.ctx, api.URL, crewcli.SendRequest{From: "stranger", To: to, Body: "x", OperationID: "s-1"}); err == nil {
 		t.Fatal("an unregistered session sent a message")

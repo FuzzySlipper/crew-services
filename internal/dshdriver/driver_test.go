@@ -1079,7 +1079,7 @@ func TestHandlerSeatWriteAndSendAsSeat(t *testing.T) {
 	if _, err := crewcli.Send(context.Background(), server.URL, crewcli.SendRequest{From: "session-a", To: "s/other", Body: "hi", OperationID: "op1", AsSeat: "crew.reviewer"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := h.fabric.submitted[0]; got.AsSeat != "crew.reviewer" || got.SenderAddress != "s/session-a" {
+	if got := h.fabric.submitted[0]; got.AsSeat != "crew.reviewer" || got.SenderAddress != "s/session-a" || got.ActivationPolicy != "next_step" {
 		t.Fatalf("submitted %+v", got)
 	}
 }

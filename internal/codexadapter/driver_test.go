@@ -681,7 +681,7 @@ func TestSendGoesOutFromTheThreadsOwnAddressAndWhoListsIt(t *testing.T) {
 	if err := d.Pump(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	result, err := d.Send(context.Background(), crewcli.SendRequest{From: "thread-send", To: "s/other", Body: "hello", Policy: "next_step", OperationID: "op-1"})
+	result, err := d.Send(context.Background(), crewcli.SendRequest{From: "thread-send", To: "s/other", Body: "hello", OperationID: "op-1"})
 	if err != nil || result.From != address || result.To != "s/other" {
 		t.Fatalf("send=%#v %v", result, err)
 	}

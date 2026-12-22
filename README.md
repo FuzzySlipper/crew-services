@@ -29,6 +29,23 @@ stable `s/…` address for it. The old session projection and event log were
 removed in #10456. The direction is in
 [docs/messaging-redesign.md](docs/messaging-redesign.md).
 
+## Direct agent messages
+
+All harnesses default to `next_step` for `send`, including replies and mail sent
+with `--as`. A busy agent can read the message at its next step without
+cancelling its work. Use `--policy next_turn` to wait until that turn finishes,
+or `--policy no_wake` when the message should never start a turn.
+
+```sh
+crew-codex send --to project.lead "The fix is ready to review."
+crew-claude send --policy next_turn --to project.lead "Pick this up after your current task."
+```
+
+The same default applies to the drivers’ `POST /v1/send`. Automated notices
+have separate policies. Crew Board uses `next_step` for local mentions and
+replies and `no_wake` for subscriptions. `crew-system` still defaults to
+`next_turn`. See [delivery by harness](docs/messaging-redesign.md#activation-policy).
+
 ## Run locally
 
 From this repository, start the trusted-box foundation with an explicit

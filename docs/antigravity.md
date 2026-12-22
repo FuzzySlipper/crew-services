@@ -113,8 +113,8 @@ decides.
 
 | Policy | Running turn | Idle | agy not running |
 | --- | --- | --- | --- |
-| `next_turn` (default) | waits in the fabric until Stop and an idle run state, then `SendAgentMessage` starts the next turn | `SendAgentMessage`, a new turn | waits in the fabric until the conversation is back |
-| `next_step` | `SendAgentMessage` (read at the next step boundary), or the PreInvocation hook if it comes first | `SendAgentMessage`, a new turn | waits |
+| `next_turn` | waits in the fabric until Stop and an idle run state, then `SendAgentMessage` starts the next turn | `SendAgentMessage`, a new turn | waits in the fabric until the conversation is back |
+| `next_step` (direct message default) | `SendAgentMessage` (read at the next step boundary), or the PreInvocation hook if it comes first | `SendAgentMessage`, a new turn | waits |
 | `no_wake` | the PreInvocation hook injects it before the next model call | waits for the next turn's first model call | waits |
 
 `no_wake` is never posted: a post can start a turn, and a turn can end between

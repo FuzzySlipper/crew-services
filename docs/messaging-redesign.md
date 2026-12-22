@@ -82,12 +82,15 @@ The spec's `activation_policy` (`wake_when_idle` | `never_wake`) becomes:
 
 | Policy | Target busy | Target idle | Target not running |
 | --- | --- | --- | --- |
-| `next_turn` (default) | held until the current turn ends, then delivered as the next turn | delivered as a new turn | stays queued until the session starts again |
-| `next_step` | seen at the next step boundary; the turn keeps going | delivered as a new turn | stays queued until the session starts again |
+| `next_turn` | held until the current turn ends, then delivered as the next turn | delivered as a new turn | stays queued until the session starts again |
+| `next_step` (direct message default) | seen at the next step boundary; the turn keeps going | delivered as a new turn | stays queued until the session starts again |
 | `no_wake` | seen at the next step boundary | stays queued until the session is next active | stays queued |
 
-The sender picks the policy. Agent-to-agent conversation defaults to
-`next_turn`; CI and review gate notices use `next_step`. A driver reports which
+Agent-to-agent conversation defaults to `next_step` across harnesses. This
+includes replies and sends as a seat. Pass `--policy next_turn` to wait until
+the recipient finishes its current turn. The drivers set the policy for
+direct messages. Automated senders such as crew-board and crew-review
+choose their own policies. A driver reports which
 policies it can deliver natively. When it cannot honor one (for example, a
 runtime with no idle signal asked for `next_turn` while busy), the delivery
 stays `queued` rather than being delivered early.
@@ -299,7 +302,5 @@ Resolved during the campaign:
 
 Still open:
 
-- Is `next_turn` the right default for agent-to-agent messages, or should
-  everything default to `next_step`?
 - Do Codex queued submissions survive a daemon restart? They are on disk, but
   this is untested.

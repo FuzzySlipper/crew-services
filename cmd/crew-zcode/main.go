@@ -36,7 +36,7 @@ const (
 )
 
 const usage = `usage:
-  crew-zcode send [--policy P] [--as SEAT] --to ADDRESS TEXT...
+  crew-zcode ` + crewcli.SendUsage + `
   crew-zcode who [--all]       list running and recent sessions; --all lists every one
   crew-zcode whoami [--person NAME]
   crew-zcode seat COMMAND      take, leave, relieve or read crew seats

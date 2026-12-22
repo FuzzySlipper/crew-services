@@ -44,8 +44,8 @@ with each thread's own hooks handing its mail in.
 
   | Policy | Handed in by |
   | --- | --- |
-  | `next_turn` (default) | Stop, when a turn ends (the thread continues with it), or the next prompt |
-  | `next_step` | PostToolUse, at the next tool boundary of a running turn; else Stop or the next prompt |
+  | `next_turn` | Stop, when a turn ends (the thread continues with it), or the next prompt |
+  | `next_step` (direct message default) | PostToolUse, at the next tool boundary of a running turn; else Stop or the next prompt |
   | `no_wake` | PostToolUse inside a turn, or the next prompt; never Stop |
 
   **An idle thread is never woken.** Mail waits until Lore next uses the
