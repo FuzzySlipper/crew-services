@@ -308,6 +308,10 @@ environment, with MSVC's directory ahead of Git's own `link` on `PATH`.
   - Everything it keeps is under `C:\ci`: the runner, its work directory
     `C:\ci\w`, and the warm Cargo target and Chromium distribution
     (`C:\ci\target`, `C:\ci\cef`). It never uses `C:\dev\rusty-engine`.
+  - Two hooks, named in `C:\ci\runner\.env`, check each job in and out on the
+    Resources board, so jobs that queue for the box wait for a build
+    (den-services `docs/resources-operations.md`). Their scripts are in
+    `C:\ci\board`; without them every job fails.
   - C: is the only disk, and when it fills sshd stalls every connection
     (`Exceeded MaxStartups`). The pair job removes
     `C:\ci\target` when C: has under 60 GB free, and refuses to build under
