@@ -14,7 +14,9 @@ A valid explicit Git checkout wins if its remote matches `repository_url`.
 When that path is absent, stale, or mismatched, discovery compares candidate Git
 remotes to `repository_url`, accepting equivalent HTTPS and SSH forms. A unique
 match is used even if its directory name differs from the project ID. Symlinks
-are deduplicated. Multiple matches require `root_path` to select a checkout.
+are deduplicated. Worktrees of one repository hold the same commits and count as
+one checkout, the main worktree where it is under a root. Several separate clones
+require `root_path` to select a checkout.
 Without a repository URL, an explicit valid checkout still works, but directory
 names alone are never treated as repository identity.
 

@@ -72,7 +72,8 @@ func (c *Client) resolveWorkspace(ctx context.Context, projectID, configured, re
 	if identity == "" {
 		return "", fmt.Errorf("%w for project %s: set Den project repository_url for discovery, or set Den project root_path to a valid absolute local Git checkout", review.ErrWorkspaceRequired, projectID)
 	}
-	matches := make(map[string]struct{})
+	// Worktrees of one repository hold the same commits, so they count once.
+	matches := make(map[string]string)
 	for _, root := range c.workspaceRoots {
 		entries, err := os.ReadDir(root)
 		if os.IsNotExist(err) {
@@ -92,8 +93,16 @@ func (c *Client) resolveWorkspace(ctx context.Context, projectID, configured, re
 			if _, err := os.Stat(filepath.Join(candidate, ".git")); err != nil {
 				continue
 			}
-			if checkout := matchingCheckout(ctx, candidate, identity); checkout != "" {
-				matches[checkout] = struct{}{}
+			checkout := matchingCheckout(ctx, candidate, identity)
+			if checkout == "" {
+				continue
+			}
+			repository, mainWorktree, err := sharedGitDir(ctx, checkout)
+			if err != nil {
+				return "", fmt.Errorf("%w for project %s: %v", review.ErrWorkspaceRequired, projectID, err)
+			}
+			if _, found := matches[repository]; !found || mainWorktree {
+				matches[repository] = checkout
 			}
 		}
 	}
@@ -101,7 +110,7 @@ func (c *Client) resolveWorkspace(ctx context.Context, projectID, configured, re
 		return "", err
 	}
 	paths := make([]string, 0, len(matches))
-	for path := range matches {
+	for _, path := range matches {
 		paths = append(paths, path)
 	}
 	sort.Strings(paths)
@@ -141,6 +150,24 @@ func matchingCheckout(ctx context.Context, path, identity string) string {
 		}
 	}
 	return ""
+}
+
+// sharedGitDir returns the Git directory that a checkout shares with the other
+// worktrees of its repository, and whether the checkout is the main one.
+func sharedGitDir(ctx context.Context, checkout string) (string, bool, error) {
+	output, err := exec.CommandContext(ctx, "git", "-C", checkout, "rev-parse", "--path-format=absolute", "--git-common-dir", "--git-dir").Output()
+	if err != nil {
+		return "", false, fmt.Errorf("find the Git directory of %s: %w", checkout, err)
+	}
+	dirs := strings.Split(strings.TrimSpace(string(output)), "\n")
+	if len(dirs) != 2 {
+		return "", false, fmt.Errorf("find the Git directory of %s: unexpected answer %q", checkout, output)
+	}
+	shared, err := filepath.EvalSymlinks(dirs[0])
+	if err != nil {
+		return "", false, fmt.Errorf("find the Git directory of %s: %w", checkout, err)
+	}
+	return shared, dirs[0] == dirs[1], nil
 }
 
 // Compare SSH and HTTPS spellings of the same remote. GitHub repository names

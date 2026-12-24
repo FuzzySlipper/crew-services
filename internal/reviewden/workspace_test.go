@@ -64,6 +64,56 @@ func TestWorkspaceDiscoveryAmbiguityExplicitSelectionAndSymlinks(t *testing.T) {
 	}
 }
 
+func testWorktree(t *testing.T, checkout, path string) string {
+	t.Helper()
+	for _, args := range [][]string{
+		{"-C", checkout, "-c", "user.name=test", "-c", "user.email=test@example.invalid", "commit", "-q", "--allow-empty", "-m", "test"},
+		{"-C", checkout, "worktree", "add", "-q", "--detach", path},
+	} {
+		if output, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, output)
+		}
+	}
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return real
+}
+
+func TestWorkspaceDiscoveryCountsWorktreesOfOneRepositoryOnce(t *testing.T) {
+	const remote = "https://github.com/owner/project.git"
+	root := t.TempDir()
+	want := testCheckout(t, filepath.Join(root, "project"), remote)
+	// One is read before the main worktree and one after it.
+	testWorktree(t, want, filepath.Join(root, "a-worktree"))
+	testWorktree(t, want, filepath.Join(root, "project-playtest"))
+	client := &Client{workspaceRoots: []string{root}}
+	got, err := client.resolveWorkspace(context.Background(), "project", "", remote)
+	if err != nil || got != want {
+		t.Fatalf("main worktree beside linked ones: got=%s err=%v", got, err)
+	}
+
+	clone := testCheckout(t, filepath.Join(root, "separate-clone"), remote)
+	_, err = client.resolveWorkspace(context.Background(), "project", "", remote)
+	if !errors.Is(err, review.ErrWorkspaceAmbiguous) || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), clone) || strings.Contains(err.Error(), "worktree") || strings.Contains(err.Error(), "playtest") {
+		t.Fatalf("a separate clone stays ambiguous: %v", err)
+	}
+}
+
+func TestWorkspaceDiscoveryTakesALinkedWorktreeWithoutItsMainOne(t *testing.T) {
+	const remote = "https://github.com/owner/project.git"
+	root := t.TempDir()
+	main := testCheckout(t, filepath.Join(t.TempDir(), "elsewhere"), remote)
+	want := testWorktree(t, main, filepath.Join(root, "first"))
+	testWorktree(t, main, filepath.Join(root, "second"))
+	client := &Client{workspaceRoots: []string{root}}
+	got, err := client.resolveWorkspace(context.Background(), "project", "", remote)
+	if err != nil || got != want {
+		t.Fatalf("got=%s err=%v", got, err)
+	}
+}
+
 func TestWorkspaceDiscoveryRejectsMissingAndNonGitPaths(t *testing.T) {
 	root := t.TempDir()
 	checkout := testCheckout(t, filepath.Join(root, "repo"), "https://github.com/owner/project.git")
