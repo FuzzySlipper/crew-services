@@ -114,6 +114,32 @@ keeps running, such as `rusty dev`, and prints its log path under
 `Stop-Process`. The Windows agent avoids all this for playtest sessions by
 starting at logon inside the console session.
 
+## NVIDIA's shader cache
+
+The driver keeps the shaders it compiles for any program in
+`C:\Users\agent\AppData\Local\NVIDIA\GLCache`. Once that folder is at its limit
+the driver adds nothing to it, so a new Engine pair compiles all its shaders
+again at every start. `rusty-scene-render` took 21 s each time for the scene of
+a Tales Doom level; with room in the cache it takes 5 s from the second start
+on.
+
+The driver's own limit is 1 GB, which the box had reached after 80 days
+(#12659), so it is 5 GB here. `nvidia-shader-cache.ps1` (in
+`C:\Users\agent\crew\bin`) says the limit and how full the folder is:
+
+```bash
+ssh den-win11 'C:\Users\agent\crew\bin\nvidia-shader-cache.ps1'
+```
+
+- **Full again:** empty the folder while nothing runs on the box. A higher
+  limit (`-Megabytes N`) takes disk space that the pair builds need.
+- **After a clean driver install**, which resets NVIDIA's settings, set it
+  again with `-Megabytes 5120`. `-Default` goes back to the driver's own limit.
+- **For a timing** that must not depend on what ran here before, give the
+  program a cache of its own: set `__GL_SHADER_DISK_CACHE_PATH` to an empty
+  folder, start once to fill it, and measure from the second start on. Delete
+  the folder afterwards.
+
 ## The shared checkout (P:)
 
 As on Patch's Windows desktop, `P:` maps den-agents' Samba share
