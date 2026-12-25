@@ -383,9 +383,11 @@ settles its seat mail among them. A seat head found through a claim is
 settled the same way. Until it settles, that mail blocks the seat's queue, as
 any dispatching head does.
 
-Seat mail is rendered as "Crew message to your seat SEAT from …", and its reply
-line is `send --as SEAT --to SENDER`. A message sent as a seat names the seat
-and the session holding it. Notices from `fabric/seats` have no reply line. The
+Seat mail is rendered as "Crew message ID to your seat SEAT from …", with the
+first 12 characters of the message ID, and its reply line is `send --as SEAT
+--to SENDER`. A message sent as a seat names only the seat; `who` and `seat
+show` name the session holding it. The text around a message is kept short,
+since sessions receive many and keep them in context. Notices from `fabric/seats` have no reply line. The
 Claude Code and Codex session-start hooks name the seats a resumed session
 still holds, framed as held and not as identity. They point at
 `seat show SEAT` for the charter and handoff, and at writing a handoff before

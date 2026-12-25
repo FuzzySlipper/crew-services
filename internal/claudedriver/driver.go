@@ -736,11 +736,7 @@ func (d *Driver) reconcile(ctx context.Context, s Session, head fabricclient.Del
 		p.Ref = head.NativeAttemptRef
 	}
 	if !p.Inserted {
-		marker := ""
-		if p.MessageID != "" {
-			marker = "(crew message " + p.MessageID + ")"
-		}
-		scan, err := scanTranscript(p.Transcript, p.Offset, p.MsgID, marker)
+		scan, err := scanTranscript(p.Transcript, p.Offset, p.MsgID, crewcli.MessageMarker(p.MessageID))
 		if err != nil {
 			return false, fmt.Errorf("read transcript %s: %w", p.Transcript, err)
 		}

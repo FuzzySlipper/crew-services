@@ -1020,7 +1020,7 @@ func TestRenderedPromptNamesTheReplyCommand(t *testing.T) {
 	claim.Message.SenderAddress = "s/peer"
 	h.fabric.queue("s/session-a", claim)
 	h.pump(t)
-	if !strings.Contains(text, "crew message m-d1") || !strings.HasSuffix(text, `crew-dsh send --to s/peer "your reply"`) {
+	if !strings.Contains(text, "Crew message m-d1") || !strings.HasSuffix(text, `crew-dsh send --to s/peer "..."`) {
 		t.Fatalf("text = %q", text)
 	}
 }
@@ -1050,7 +1050,7 @@ func TestSeatMailIsPromptedIntoTheHolder(t *testing.T) {
 	if calls := h.host.promptCalls(); len(calls) != 1 || calls[0] != "session-a queue crew-delivery:d1" {
 		t.Fatalf("prompts = %v", calls)
 	}
-	if !strings.HasPrefix(text, "Crew message to your seat crew.reviewer from s/peer") || !strings.HasSuffix(text, `crew-dsh send --as crew.reviewer --to s/peer "your reply"`) {
+	if !strings.HasPrefix(text, "Crew message m-d1 to your seat crew.reviewer from s/peer") || !strings.HasSuffix(text, `crew-dsh send --as crew.reviewer --to s/peer "..."`) {
 		t.Fatalf("text = %q", text)
 	}
 	for _, r := range h.fabric.claimReqs {

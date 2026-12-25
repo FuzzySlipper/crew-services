@@ -32,7 +32,7 @@ import (
 // {"type":"attachment","attachment":{"type":"hook_additional_context",
 // "content":["<text>"],"hookEvent":"PostToolUse",…}}, written right after the
 // hook returns and sent to the model with the turn's next request. It has no
-// msg_id, so it is matched by the "(crew message <id>)" marker in its text.
+// msg_id, so it is matched by crewcli.MessageMarker in its text.
 
 // transcriptScan is what one pass over new transcript lines found.
 type transcriptScan struct {

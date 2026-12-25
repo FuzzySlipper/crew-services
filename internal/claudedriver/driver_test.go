@@ -280,7 +280,7 @@ func TestDeliveryFollowsPolicyAndTurnState(t *testing.T) {
 	if len(sent) != 1 || sent[0].priority != claudedriver.PriorityNext {
 		t.Fatalf("busy posts=%#v", sent)
 	}
-	if !strings.Contains(sent[0].text, "gate failed") || !strings.Contains(sent[0].text, "Crew message from s/") {
+	if !strings.Contains(sent[0].text, "gate failed") || !strings.HasPrefix(sent[0].text, "Crew message ") {
 		t.Fatalf("rendered text=%q", sent[0].text)
 	}
 	if got := h.states(t, address); len(got) != 2 || got[0] != "delivered" || got[1] != "queued" {
@@ -779,7 +779,7 @@ func TestSendFromASessionReachesAnotherSession(t *testing.T) {
 	h.driver.SetBusy("bob", true)
 	h.driver.Pump(h.ctx)
 	sent := h.inbox.sent()
-	if len(sent) != 1 || sent[0].socket != bobSock || sent[0].priority != claudedriver.PriorityNext || !strings.Contains(sent[0].text, "Crew message from "+alice) {
+	if len(sent) != 1 || sent[0].socket != bobSock || sent[0].priority != claudedriver.PriorityNext || !strings.Contains(sent[0].text, " from "+alice+":") {
 		t.Fatalf("delivered=%#v", sent)
 	}
 	// An explicit next_turn still waits for Bob even though the default steers.
@@ -900,7 +900,7 @@ func TestSeatMailFollowsTheHolder(t *testing.T) {
 	if len(posts) != 1 || posts[0].socket != sockA {
 		t.Fatalf("posts = %+v", posts)
 	}
-	if !strings.HasPrefix(posts[0].text, "Crew message to your seat crew.reviewer from s/") || !strings.Contains(posts[0].text, "please review the parser") || !strings.HasSuffix(posts[0].text, `crew-claude send --as crew.reviewer --to `+service.SessionAddress("producer", "sender")+` "your reply"`) {
+	if !strings.Contains(posts[0].text, " to your seat crew.reviewer from s/") || !strings.Contains(posts[0].text, "please review the parser") || !strings.HasSuffix(posts[0].text, `crew-claude send --as crew.reviewer --to `+service.SessionAddress("producer", "sender")+` "..."`) {
 		t.Fatalf("seat mail text = %q", posts[0].text)
 	}
 	if got := h.states(t, seat); len(got) != 1 || got[0] != "delivered" {
@@ -925,7 +925,7 @@ func TestSeatMailFollowsTheHolder(t *testing.T) {
 	if len(toB) != 1 || !strings.Contains(toB[0].text, "and the lexer") {
 		t.Fatalf("posts to the new holder = %+v", toB)
 	}
-	if len(notice) != 1 || !strings.Contains(notice[0].text, "Crew message from fabric/seats") || !strings.Contains(notice[0].text, "You no longer hold the seat crew.reviewer") || strings.Contains(notice[0].text, "To reply") {
+	if len(notice) != 1 || !strings.Contains(notice[0].text, " from fabric/seats:") || !strings.Contains(notice[0].text, "You no longer hold the seat crew.reviewer") || strings.Contains(notice[0].text, "Reply:") {
 		t.Fatalf("relief notice = %+v", notice)
 	}
 

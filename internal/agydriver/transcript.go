@@ -28,7 +28,7 @@ import (
 // driver returns from a PreInvocation hook enters as {"source":"SYSTEM_SDK",
 // "type":"SYSTEM_MESSAGE","content":"…injected by a PreInvocation hook:\n<text>…"}.
 // Neither carries an id of the driver's choosing, so both are matched by the
-// "(crew message <id>)" marker in the rendered text. A tool's output quoting
+// message's marker (crewcli.MessageMarker) in the rendered text. A tool's output quoting
 // the marker is a different step type and does not count.
 
 // transcriptScan is what one pass over new transcript lines found.

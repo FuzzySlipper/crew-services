@@ -125,7 +125,7 @@ never start one.
 
 **Acceptance.** `SendAgentMessage`'s empty answer is not acceptance. The
 delivery stays `dispatching` until the transcript shows a `SYSTEM_MESSAGE` step
-carrying the rendered text's `(crew message <id>)` marker; a tool's output
+carrying the rendered text's marker (`Crew message <first 12 of the id>`); a tool's output
 quoting the marker does not count. A file in the conversation's `messages/`
 folder with the marker means agy took it in. `outcome_unknown` after
 `-accept-timeout` (2m) if it never took it in, when the process exits after it
