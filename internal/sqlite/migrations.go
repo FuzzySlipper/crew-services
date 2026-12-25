@@ -46,6 +46,9 @@ var migration009 string
 //go:embed migrations/010_seats.sql
 var migration010 string
 
+//go:embed migrations/011_late_acknowledgement.sql
+var migration011 string
+
 var migrations = []migration{
 	{
 		version: 1,
@@ -63,6 +66,7 @@ var migrations = []migration{
 	{version: 8, sql: migration008, rebuildsTables: true},
 	{version: 9, sql: migration009},
 	{version: 10, sql: migration010},
+	{version: 11, sql: migration011},
 }
 
 func (s *Store) initialize(ctx context.Context) error {

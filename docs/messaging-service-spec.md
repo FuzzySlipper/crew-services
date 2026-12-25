@@ -132,6 +132,7 @@ claimed -> queued                 (release or lease expiry before dispatch)
 queued | claimed -> failed | expired | cancelled
 dispatching -> delivered | failed | outcome_unknown
 dispatching -> queued             (not inserted: definite native rejection)
+outcome_unknown -> delivered      (late proof from the adapter that dispatched it)
 ```
 
 A claim carries a claim token, lease expiry, attempt count, and terminal reason.
@@ -140,7 +141,10 @@ Before making a native side effect, the adapter moves the claim to
 plain `claimed` lease can safely return to `queued`; a lost `dispatching` lease
 cannot. It remains fenced for adapter reconciliation and becomes
 `outcome_unknown` if the native result cannot be established. Terminal
-deliveries are immutable. `accepted` means envelope plus queued work was stored,
+deliveries are immutable, with one exception: the adapter that dispatched an
+`outcome_unknown` delivery may still acknowledge it, with the same native
+attempt reference, when it finds proof that the message arrived. It becomes
+`delivered` with the reason `native_accepted_late`. `accepted` means envelope plus queued work was stored,
 never model processed/read/completed. `delivered` means the adapter reports
 native acceptance/insertion. Processed, read, and replied are separate facts.
 

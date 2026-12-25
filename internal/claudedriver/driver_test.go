@@ -84,16 +84,17 @@ func (c *fakeConn) Post(msgID, text, priority string) error {
 	path := c.inbox.transcripts[c.socket]
 	switch c.inbox.behaviour[c.socket] {
 	case takes:
-		appendTranscript(path, enqueueLine(text), insertedLine(msgID, text))
+		appendTranscript(path, enqueueLine(), insertedLine(msgID, text))
 	case queues:
-		appendTranscript(path, enqueueLine(text))
+		appendTranscript(path, enqueueLine())
 	}
 	return nil
 }
 func (c *fakeConn) Close() error { return nil }
 
-func enqueueLine(text string) string {
-	line, _ := json.Marshal(map[string]any{"type": "queue-operation", "operation": "enqueue", "content": text})
+// enqueueLine is what Claude Code 2.1.355 writes for a peer message: no text.
+func enqueueLine() string {
+	line, _ := json.Marshal(map[string]any{"type": "queue-operation", "operation": "enqueue"})
 	return string(line)
 }
 
@@ -625,9 +626,6 @@ func TestAcceptanceComesFromTheTranscript(t *testing.T) {
 	h.driver.Pump(h.ctx)
 	h.clock.Advance(10 * time.Minute)
 	h.driver.Pump(h.ctx)
-	if got := h.states(t, address); got[2] != "dispatching" {
-		t.Fatalf("a queued message timed out like an unqueued one: %v", got)
-	}
 	if err := os.Remove(sock); err != nil {
 		t.Fatal(err)
 	}
@@ -724,6 +722,55 @@ func TestFailedWriteIsNotRedelivered(t *testing.T) {
 	}
 	if got := h.states(t, address); len(got) != 1 || got[0] != "outcome_unknown/native_outcome_unknown" {
 		t.Fatalf("states=%v", got)
+	}
+}
+
+// A message that waits in the session's queue past AcceptTimeout stops holding
+// the address, and is corrected to delivered when it enters the conversation,
+// including by a restarted driver. The search ends with the process.
+func TestUnknownMessageThatArrivesLateIsCorrected(t *testing.T) {
+	h := newHarness(t)
+	sock := h.socket(t, "late")
+	address := h.register(t, h.driver, "session-late", sock)
+	h.inbox.behaviour[sock] = queues
+	h.send(t, "first", address, "waits for the turn to end", "next_turn")
+	h.driver.Pump(h.ctx)
+	h.driver.SetBusy("session-late", true)
+	h.inbox.behaviour[sock] = takes
+	h.send(t, "second", address, "urgent", "next_step")
+	h.clock.Advance(61 * time.Second)
+	h.driver.Pump(h.ctx)
+	if got := h.states(t, address); strings.Join(got, ",") != "outcome_unknown/native_outcome_unknown,delivered" {
+		t.Fatalf("after the bound=%v", got)
+	}
+	driver := h.newDriver(t)
+	if err := driver.Start(h.ctx); err != nil {
+		t.Fatal(err)
+	}
+	first := h.inbox.sent()[0]
+	appendTranscript(h.transcript("session-late"), insertedLine(first.msgID, first.text))
+	driver.Pump(h.ctx)
+	if got := h.states(t, address); strings.Join(got, ",") != "delivered,delivered" {
+		t.Fatalf("after it arrived=%v", got)
+	}
+
+	h.inbox.behaviour[sock] = queues
+	h.send(t, "third", address, "lost on exit", "next_step")
+	driver.Pump(h.ctx)
+	h.clock.Advance(61 * time.Second)
+	driver.Pump(h.ctx)
+	if err := os.Remove(sock); err != nil {
+		t.Fatal(err)
+	}
+	driver.Pump(h.ctx)
+	third := h.inbox.sent()[2]
+	appendTranscript(h.transcript("session-late"), insertedLine(third.msgID, third.text))
+	driver.Pump(h.ctx)
+	if got := h.states(t, address); got[2] != "outcome_unknown/native_outcome_unknown" {
+		t.Fatalf("still looking after the process exited: %v", got)
+	}
+	if n := len(h.inbox.sent()); n != 3 {
+		t.Fatalf("posts=%d, want 3", n)
 	}
 }
 

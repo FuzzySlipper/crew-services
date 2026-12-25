@@ -375,6 +375,8 @@ func (n *Notifier) check(ctx context.Context, notice Notice) bool {
 			notice.State, notice.LastError = NoticeDelivered, ""
 		case d.State == "expired", (d.State == "queued" || d.State == "claimed") && !d.ExpiresAt.IsZero() && !d.ExpiresAt.After(now):
 			notice.State, notice.LastError = NoticeExpired, "not delivered before its TTL ran out"
+		case d.State == "outcome_unknown" && now.Before(notice.GiveUpAt):
+			// The adapter may still find proof that it arrived; look again.
 		case d.State == "failed" || d.State == "cancelled" || d.State == "outcome_unknown":
 			notice.State, notice.LastError = NoticeFailed, "the fabric settled it as "+d.State+" "+d.TerminalReason
 		}

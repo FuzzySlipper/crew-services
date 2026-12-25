@@ -83,6 +83,28 @@ func TestFencedDeliveryLifecycleReplayFIFOAndUnknownSettlement(t *testing.T) {
 	if persisted, err := svc.GetDelivery(ctx, second.Delivery.DeliveryID); err != nil || persisted.State != "outcome_unknown" {
 		t.Fatalf("lost dispatch persisted=%#v %v", persisted, err)
 	}
+	// Late proof corrects an unknown outcome, under the same checks as any
+	// acknowledgement, and nothing changes it after that.
+	lease, err := svc.RegisterAdapter(ctx, service.RegisterAdapterRequest{AdapterID: beta.AdapterID, InstanceID: "beta-later", LeaseDuration: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reconcile := func(op, ref string) service.ReconcileDeliveryRequest {
+		return service.ReconcileDeliveryRequest{AdapterID: beta.AdapterID, LeaseToken: lease.LeaseToken, OperationID: op, DeliveryID: second.Delivery.DeliveryID, NativeAttemptRef: ref}
+	}
+	if _, err := svc.Acknowledge(ctx, reconcile("late-wrong", "native-other")); !hasCode(err, service.CodeClaimFenced) {
+		t.Fatalf("late ack for another attempt=%v", err)
+	}
+	if _, err := svc.OutcomeUnknown(ctx, reconcile("late-unknown", "native-2")); err == nil {
+		t.Fatal("an unknown outcome was settled twice")
+	}
+	corrected, err := svc.Acknowledge(ctx, reconcile("late", "native-2"))
+	if err != nil || corrected.State != "delivered" || corrected.TerminalReason != "native_accepted_late" {
+		t.Fatalf("late ack=%#v %v", corrected, err)
+	}
+	if _, err := svc.Acknowledge(ctx, reconcile("late-again", "native-2")); err == nil {
+		t.Fatal("a delivered delivery was acknowledged again")
+	}
 }
 
 func TestClaimEligibilityAndLeaseEquality(t *testing.T) {

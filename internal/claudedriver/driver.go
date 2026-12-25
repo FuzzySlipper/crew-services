@@ -54,12 +54,13 @@ type Config struct {
 	// ProjectsDir is Claude Code's transcript root (~/.claude/projects), used
 	// when a session registered without a transcript path.
 	ProjectsDir string
-	// AcceptTimeout bounds how long a posted message may go without the
-	// transcript showing the session took it into its queue before the
-	// delivery becomes outcome_unknown.
+	// AcceptTimeout bounds how long a posted message may go without entering
+	// the conversation before the delivery becomes outcome_unknown, which lets
+	// the address's next message through.
 	AcceptTimeout time.Duration
-	// QueuedTimeout bounds how long a message the session queued may wait to
-	// enter the conversation (for example behind a long tool call).
+	// QueuedTimeout bounds how long after posting the driver keeps looking for
+	// a message whose outcome is unknown. The session may only have queued it,
+	// for example behind a long tool call.
 	QueuedTimeout time.Duration
 }
 
@@ -102,8 +103,10 @@ type Dispatch struct {
 	Offset     int64  `json:"offset"`
 	// Via is "hook" for a message returned as an in-turn hook's
 	// additionalContext, and empty for an inbox post.
-	Via      string `json:"via,omitempty"`
-	Enqueued bool   `json:"enqueued,omitempty"`
+	Via string `json:"via,omitempty"`
+	// Unknown records that the delivery was settled outcome_unknown. The
+	// driver goes on looking for it; see settleLate.
+	Unknown bool `json:"unknown,omitempty"`
 	// Inserted records that the transcript showed the message in the
 	// conversation. It is saved before the acknowledgement is sent, so a failed
 	// acknowledgement is retried (with the same operation ID) instead of being
@@ -460,6 +463,7 @@ func (d *Driver) Pump(ctx context.Context) {
 	d.passes++
 	d.refreshSeats(ctx)
 	d.settleSeatDispatches(ctx)
+	d.settleLate(ctx)
 	for _, s := range d.snapshot() {
 		if d.skipInactive(s.SessionID, d.availability(s) == "inactive") {
 			continue
@@ -647,9 +651,8 @@ func normalizePolicy(policy string) (string, bool) {
 
 // reconcile settles this driver's dispatching head from the session's
 // transcript: delivered once the message is in the conversation,
-// outcome_unknown when the session never queued it within AcceptTimeout, or
-// queued it and then lost it (the process exited) or kept it past
-// QueuedTimeout. It never posts again, and reports whether it settled the
+// outcome_unknown when it is not there within AcceptTimeout, after which
+// settleLate goes on looking for it. It never posts again, and reports whether it settled the
 // delivery.
 // settleSeatDispatches settles this driver's seat mail still in flight,
 // against the session each went to. After a seat changes hands, no claim from
@@ -741,7 +744,6 @@ func (d *Driver) reconcile(ctx context.Context, s Session, head fabricclient.Del
 			return false, fmt.Errorf("read transcript %s: %w", p.Transcript, err)
 		}
 		p.Offset = scan.Offset
-		p.Enqueued = p.Enqueued || scan.Enqueued
 		if scan.Inserted {
 			// Keep the evidence before acting on it: the offset now points past
 			// the line that proved the insertion.
@@ -762,16 +764,8 @@ func (d *Driver) reconcile(ctx context.Context, s Session, head fabricclient.Del
 		// response replays the first acknowledgement.
 		request.OperationID = "crew-claude/ack/" + p.DeliveryID
 		_, err = d.fabric.Acknowledge(ctx, p.DeliveryID, request)
-	case p.Via == "hook" && age > d.cfg.AcceptTimeout:
-		outcome = "outcome_unknown: hook context never reached the transcript"
-	case !p.Enqueued && age > d.cfg.AcceptTimeout:
-		outcome = "outcome_unknown: never queued by the session"
-	case p.Enqueued && p.Socket != s.Socket:
-		outcome = "outcome_unknown: queued, then the session process exited"
-	case p.Enqueued && d.availability(s) == "inactive":
-		outcome = "outcome_unknown: queued, then the session process exited"
-	case p.Enqueued && age > d.cfg.QueuedTimeout:
-		outcome = "outcome_unknown: queued but never entered the conversation"
+	case age > d.cfg.AcceptTimeout:
+		outcome = "outcome_unknown: not in the conversation yet"
 	}
 	if outcome != "" && !p.Inserted {
 		request.OperationID = "crew-claude/unknown/" + p.DeliveryID
@@ -793,11 +787,75 @@ func (d *Driver) reconcile(ctx context.Context, s Session, head fabricclient.Del
 		return false, err
 	}
 	d.mu.Lock()
-	delete(d.dispatches, p.DeliveryID)
+	if p.Inserted {
+		delete(d.dispatches, p.DeliveryID)
+	} else if current, ok := d.dispatches[p.DeliveryID]; ok {
+		p.Unknown = true
+		*current = p
+	}
 	saveErr := d.saveLocked()
 	d.mu.Unlock()
 	d.log.Info("settled dispatch", "session", s.SessionID, "delivery", p.DeliveryID, "outcome", outcome, "after", age.Round(time.Millisecond))
 	return true, saveErr
+}
+
+// settleLate looks again for the messages settled outcome_unknown. A session
+// takes a message in only at a step boundary or when its turn ends, which can
+// be long after AcceptTimeout, and holding the address that long would keep
+// back everything behind it. One that turns up is acknowledged, which corrects
+// the record. The search ends after QueuedTimeout, or once the process it was
+// posted to has exited, since a session's queue is lost with its process.
+func (d *Driver) settleLate(ctx context.Context) {
+	d.mu.Lock()
+	var late []Dispatch
+	for _, p := range d.dispatches {
+		if p.Unknown {
+			late = append(late, *p)
+		}
+	}
+	d.mu.Unlock()
+	for _, p := range late {
+		// Read whether the process is there before the transcript, so that a
+		// last line it wrote before exiting is still seen.
+		_, gone := os.Stat(p.Socket)
+		if !p.Inserted {
+			scan, err := scanTranscript(p.Transcript, p.Offset, p.MsgID, crewcli.MessageMarker(p.MessageID))
+			if err != nil {
+				d.log.Warn("read transcript for a late message", "delivery", p.DeliveryID, "error", err)
+				continue
+			}
+			p.Offset, p.Inserted = scan.Offset, scan.Inserted
+		}
+		age := d.now().UTC().Sub(p.PostedAt)
+		done := gone != nil || age > d.cfg.QueuedTimeout
+		if p.Inserted {
+			_, err := d.fabric.Acknowledge(ctx, p.DeliveryID, fabricclient.ReconcileRequest{AdapterID: d.cfg.AdapterID, LeaseToken: d.leaseToken(), NativeAttemptRef: p.Ref, OperationID: "crew-claude/ack/" + p.DeliveryID})
+			var refused *fabricclient.HTTPError
+			switch {
+			case err == nil:
+				done = true
+				d.log.Info("message arrived late", "session", p.SessionID, "delivery", p.DeliveryID, "after", age.Round(time.Millisecond))
+			case errors.As(err, &refused) && (refused.Status == 404 || refused.Status == 409):
+				// Pruned, or a fabric that does not take late proof.
+				done = true
+				d.log.Info("fabric refused a late acknowledgement", "delivery", p.DeliveryID, "error", err)
+			default:
+				d.log.Warn("acknowledge a late message (kept for retry)", "delivery", p.DeliveryID, "error", err)
+			}
+		}
+		d.mu.Lock()
+		if current, ok := d.dispatches[p.DeliveryID]; ok {
+			// Progress alone is not saved: a restart reads a little again.
+			*current = p
+			if done {
+				delete(d.dispatches, p.DeliveryID)
+				if err := d.saveLocked(); err != nil {
+					d.log.Warn("save driver state", "error", err)
+				}
+			}
+		}
+		d.mu.Unlock()
+	}
 }
 
 // keepDispatch records a dispatch's progress in memory and in the state file.

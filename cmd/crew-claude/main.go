@@ -100,8 +100,8 @@ func serve(args []string) error {
 	// instead of waiting for the previous process's lease to expire.
 	instanceID := flags.String("instance-id", "crew-claude-local", "stable fabric adapter instance ID")
 	projectsDir := flags.String("projects", filepath.Join(home, ".claude/projects"), "Claude Code transcript root, for sessions that registered without a transcript path")
-	acceptTimeout := flags.Duration("accept-timeout", 2*time.Minute, "how long a posted message may go unqueued in the session transcript before it becomes outcome_unknown")
-	queuedTimeout := flags.Duration("queued-timeout", 6*time.Hour, "how long a queued message may wait to enter the conversation before it becomes outcome_unknown")
+	acceptTimeout := flags.Duration("accept-timeout", 2*time.Minute, "how long a posted message may take to enter the conversation before it becomes outcome_unknown and the next one goes out")
+	queuedTimeout := flags.Duration("queued-timeout", 6*time.Hour, "how long after posting to keep looking for a message that became outcome_unknown, to correct it to delivered")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}

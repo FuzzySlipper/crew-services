@@ -532,3 +532,45 @@ func TestTheSessionsPersonIsKeptOnlyForThisSitesPeople(t *testing.T) {
 		t.Fatalf("a person from elsewhere was kept: %+v", other.Post.Author)
 	}
 }
+
+// settledFabric reports every delivery in one state.
+type settledFabric struct {
+	board.NoticeFabric
+	state string
+}
+
+func (f *settledFabric) Mailbox(ctx context.Context, address string) ([]fabricclient.Delivery, error) {
+	out, err := f.NoticeFabric.Mailbox(ctx, address)
+	for i := range out {
+		out[i].State = f.state
+	}
+	return out, err
+}
+
+// The fabric may correct an unknown outcome to delivered when the message
+// turns up, so the notice waits for that and fails only once it gives up.
+func TestNoticeWithAnUnknownOutcomeWaitsForLateProof(t *testing.T) {
+	for _, tc := range []struct{ later, want string }{{"delivered", board.NoticeDelivered}, {"outcome_unknown", board.NoticeFailed}} {
+		w := newWorld(t)
+		w.newBoard("rusty-engine")
+		fab := &settledFabric{NoticeFabric: w.fabric, state: "outcome_unknown"}
+		n := w.notifier(fab)
+		opened := w.thread(board.Actor{Person: "patch"}, "Late", "ping @"+w.x)
+		notice := func() board.Notice { return noticesByRecipient(t, w)[w.x+"/"+opened.Post.ID] }
+		n.Pass(w.ctx)
+		w.now = w.now.Add(2 * time.Minute)
+		n.Pass(w.ctx)
+		if got := notice(); got.State != board.NoticeSent {
+			t.Fatalf("while the outcome is unknown = %+v", got)
+		}
+		fab.state = tc.later
+		if tc.later == "outcome_unknown" {
+			w.now = notice().GiveUpAt
+		}
+		w.now = w.now.Add(2 * time.Minute)
+		n.Pass(w.ctx)
+		if got := notice(); got.State != tc.want {
+			t.Fatalf("then %s = %+v, want %s", tc.later, got, tc.want)
+		}
+	}
+}

@@ -15,8 +15,9 @@ import (
 // session's transcript (~/.claude/projects/<cwd slug>/<session id>.jsonl):
 //
 //   - {"type":"queue-operation","operation":"enqueue","content":"<text>"} when
-//     the inbox accepts the frame into the session's in-memory queue. It
-//     carries the text but not the msg_id.
+//     the inbox accepts the frame into the session's in-memory queue. For a
+//     peer message it carries neither the msg_id nor (in 2.1.355) the text,
+//     so it proves nothing about a particular message and is not read.
 //   - the message entering the conversation, carrying the frame's msg_id as
 //     origin.msg_id: a {"type":"attachment","attachment":{"type":
 //     "queued_command","origin":{"kind":"peer","msg_id":…}}} line when an
@@ -39,14 +40,12 @@ type transcriptScan struct {
 	// Inserted: a line carries the msg_id as the origin of a message in the
 	// conversation.
 	Inserted bool
-	// Enqueued: an enqueue line carries the message's text.
-	Enqueued bool
 	// Offset is where the next pass resumes: after the last complete line.
 	Offset int64
 }
 
 // scanTranscript reads complete lines of path from offset, looking for the
-// native msgID and for an enqueue of text containing marker. A missing file
+// native msgID, or for hook context containing marker. A missing file
 // reads as empty.
 func scanTranscript(path string, offset int64, msgID, marker string) (transcriptScan, error) {
 	out := transcriptScan{Offset: offset}
@@ -85,8 +84,6 @@ func scanTranscript(path string, offset int64, msgID, marker string) (transcript
 		case marker != "" && bytes.Contains(line, mark) && isHookContext(line, marker):
 			out.Inserted = true
 			return out, nil
-		case marker != "" && bytes.Contains(line, mark) && isEnqueue(line, marker):
-			out.Enqueued = true
 		}
 	}
 }
@@ -137,18 +134,6 @@ func isHookContext(line []byte, marker string) bool {
 		}
 	}
 	return false
-}
-
-func isEnqueue(line []byte, marker string) bool {
-	var entry struct {
-		Type      string `json:"type"`
-		Operation string `json:"operation"`
-		Content   string `json:"content"`
-	}
-	if json.Unmarshal(line, &entry) != nil {
-		return false
-	}
-	return entry.Type == "queue-operation" && entry.Operation == "enqueue" && bytes.Contains([]byte(entry.Content), []byte(marker))
 }
 
 var slugUnsafe = regexp.MustCompile(`[^A-Za-z0-9]`)

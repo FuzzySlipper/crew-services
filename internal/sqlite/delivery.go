@@ -371,7 +371,10 @@ func (s *Store) reconcile(ctx context.Context, tx *sql.Tx, now time.Time, r stor
 	if !found {
 		return store.DeliveryOperationResult{}, store.ErrNotFound
 	}
-	if d.State != "dispatching" {
+	// An unknown outcome is the one settled state that later proof may correct:
+	// the message was in the runtime after all. The checks below are the same.
+	late := d.State == "outcome_unknown" && r.Kind == "acknowledge"
+	if d.State != "dispatching" && !late {
 		return store.DeliveryOperationResult{}, store.ErrConflict
 	}
 	if d.NativeAttemptRef != r.NativeAttemptRef {
@@ -386,6 +389,9 @@ func (s *Store) reconcile(ctx context.Context, tx *sql.Tx, now time.Time, r stor
 		return store.DeliveryOperationResult{}, store.ErrAdapterMismatch
 	}
 	state, reason := "delivered", "native_accepted"
+	if late {
+		reason = "native_accepted_late"
+	}
 	if r.Kind == "fail" {
 		state, reason = "failed", "native_failed"
 	}
