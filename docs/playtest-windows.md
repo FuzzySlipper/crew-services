@@ -321,13 +321,14 @@ environment, with MSVC's directory ahead of Git's own `link` on `PATH`.
 - **Runtime packs:** `scripts/build-runtime-pack.sh --desktop` builds
   `target/runtime-pack/win-x64`. A product runs against a pack only when its
   SDK pin is the pack's revision (`CSHARP_PRODUCT_ABI_MISMATCH` otherwise).
-- **Published pairs:** the box is a self-hosted GitHub Actions runner for
-  FuzzySlipper/rusty-engine (labels `self-hosted`, `windows`, `den-win11`).
-  Engine's pair workflow builds each pair's win-x64 archives here, with DLSS
-  from `C:\Users\agent\sdk\nvidia-dlss-310.9.1`, and publishes them with
-  the Linux pair (Engine `docs/csharp-distribution.md`). While the runner is
-  offline, pair publication waits. A build takes the box's CPU for a while,
-  and much longer when it starts cold.
+- **Published pairs:** Engine's pair workflow builds each pair's win-x64
+  archives on den-oldxps (server-access `den-oldxps/README.md`) and publishes
+  them with the Linux pair (Engine `docs/csharp-distribution.md`). This box is
+  the stand-in: a self-hosted GitHub Actions runner for
+  FuzzySlipper/rusty-engine (labels `self-hosted`, `windows`, `den-win11`) that
+  gets those builds while the repository variable `WINDOWS_PAIR_RUNNER` does not
+  exist. They use DLSS from `C:\Users\agent\sdk\nvidia-dlss-310.9.1`, take the
+  box's CPU for a while, and much longer when the kept target is old or gone.
   - The runner is the auto-start service
     `actions.runner.FuzzySlipper-rusty-engine.den-win11`, running as `.\agent`
     (`Get-Service actions.runner.*`; its logs are in `C:\ci\runner\_diag`).
